@@ -1,5 +1,7 @@
 # gemini-win-mcp
 
+**English** | [简体中文](README.zh-CN.md)
+
 > Connect Web AI clients (such as **Gemini Web**) directly to your local Windows workspaces via **Streamable HTTP**, **OAuth 2.1 (PKCE)**, and **on-demand tunneling** — without running an always-on background service.
 
 ## Why This Exists
@@ -29,7 +31,7 @@ flowchart LR
 - **Default-Deny Workspace Allowlist**: Only explicitly configured directories are reachable. `.env`, `.git`, private keys (`*.pem`, `*.key`, `id_rsa*`), `..\` traversal, UNC paths, `\\?\` prefixes, NTFS Alternate Data Streams, reserved Windows device names (`CON`, `NUL`, `COM1`), and symlink/NTFS Junction escapes are blocked.
 - **On-Demand Exposure (Single-Window Toggle)**: No Windows service or startup task. The generated `.bat` launcher uses **Windows Terminal (`wt.exe`) split panes** when available so closing one window severs both the local server and the public tunnel.
 - **Two-Phase SHA-256 Atomic Patching**: `read_text_file_lines` → `preview_text_file_patch` → `commit_text_file_patch` verifies whole-file SHA-256 and file identity `(st_dev, st_ino)` before atomically replacing via `fsync` + `os.replace`, while preserving Windows CRLF line endings automatically.
-- **Self-Contained OAuth 2.1 (PKCE S256)**: Includes RFC 9728 / 8414 metadata, dynamic client registration, a local consent page with independent Approve/Deny forms (so pressing Enter never accidentally denies), PBKDF2-hashed local password with brute-force lockout, 24h access tokens, rotating 30d refresh tokens, and `/oauth/revoke`.
+- **Self-Contained OAuth 2.1 (PKCE S256)**: Includes RFC 9728 / 8414 / 8707 metadata, rate-limited dynamic client registration, a local consent page with independent Approve/Deny forms (so pressing Enter never accidentally denies), PBKDF2-hashed local password with brute-force lockout and Windows DPAPI storage protection, 24h access tokens, rotating 30d refresh tokens, `/oauth/revoke`, and `revoke-sessions`.
 - **Tunnel Agnostic**: Works out of the box with ngrok's free static dev domain (`--inspect=false` enabled by default), Cloudflare Named Tunnel, Tailscale Funnel, or a custom reverse proxy. See [`docs/TUNNELS.md`](docs/TUNNELS.md).
 - **Redacted JSONL Audit Trail**: Logs every tool call, latency, and security rejection while redacting raw file content, patch diffs, passwords, and tokens.
 
@@ -101,7 +103,7 @@ For note tasks, search existing notes via my local MCP connector first, read wit
   - Unauthenticated internet access (OAuth 2.1 PKCE `S256` + Bearer middleware)
   - Privilege escalation (refuses to launch as Administrator by default)
   - Directory traversal (`..\`), Windows extended/device prefixes (`\\?\`, `\\.\`), UNC paths, NTFS Alternate Data Streams (`file:stream`), reserved device names, and Symlink/NTFS Junction escapes
-  - Secret leakage inside workspaces (`.env`, `.git`, `*.pem`, `*.key`, `id_rsa*`, `config.toml`, `audit.log`)
+  - Secret leakage inside workspaces (`.env`, `.git`, `*.pem`, `*.key`, `id_rsa*`, `config.toml`, `audit.log`, `oauth_state.json`)
   - Arbitrary shell execution (intentionally omitted in v0.1.0)
   - Concurrent edit clobbering (two-phase SHA-256 + inode identity checks)
 - **Out of scope**:
