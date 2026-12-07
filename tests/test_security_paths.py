@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from gemini_win_mcp.config import AppConfig, load_config
+from gemini_win_mcp.config import AppConfig, _expand_windows_env_vars, expand_path, load_config
 from gemini_win_mcp.security import PathAccessDenied, PathGuard
 
 
@@ -198,3 +198,17 @@ def test_contains_protected_path(tmp_path: Path) -> None:
     assert guard.contains_protected_path(root / "internal") is True
     assert guard.contains_protected_path(nested) is True
     assert guard.contains_protected_path(sibling) is False
+
+
+def test_expand_path_handles_windows_env_vars(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    target_base = tmp_path / "localappdata"
+    monkeypatch.setenv("LOCALAPPDATA", str(target_base))
+
+    assert _expand_windows_env_vars(r"%LOCALAPPDATA%\gemini-win-mcp") == (
+        f"{target_base}\\gemini-win-mcp"
+    )
+    resolved = expand_path(r"%LOCALAPPDATA%\gemini-win-mcp")
+    assert resolved == target_base / "gemini-win-mcp"

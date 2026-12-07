@@ -3,16 +3,27 @@
 from __future__ import annotations
 
 import os
+import re
 import tomllib
 from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
+_WIN_ENV_VAR_RE = re.compile(r"%([^%]+)%")
+
+
+def _expand_windows_env_vars(value: str) -> str:
+    """Expand Windows-style `%VAR%` placeholders on POSIX systems as well."""
+    return _WIN_ENV_VAR_RE.sub(lambda m: os.environ.get(m.group(1), m.group(0)), value)
+
 
 def expand_path(raw: str | Path) -> Path:
     """Expand Windows/POSIX environment variables and user home, then normalize."""
-    expanded = os.path.expandvars(os.path.expanduser(str(raw).strip()))
+    text = str(raw).strip()
+    if os.name != "nt":
+        text = _expand_windows_env_vars(text).replace("\\", "/")
+    expanded = os.path.expandvars(os.path.expanduser(text))
     return Path(os.path.abspath(os.path.normpath(expanded)))
 
 
