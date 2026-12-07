@@ -1,0 +1,35 @@
+# Python & packaging
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Local runtime config & secrets (NEVER commit)
+config.toml
+.env
+.env.*
+*.key
+*.pem
+oauth_state.json
+auth_state.json
+Start-*.bat
+!/scripts/start-template.bat
+!/src/gemini_win_mcp/templates/start-template.bat
+secrets/
+
+# Logs & backups
+audit.log
+*.log
+backup-*/
+logs/
+
+# OS & editor artifacts
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

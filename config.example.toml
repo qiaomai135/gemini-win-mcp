@@ -1,0 +1,74 @@
+# gemini-win-mcp configuration template
+# Copy to `config.toml` (git-ignored) or generate via `uv run --no-sync gemini-win-mcp init`.
+
+[server]
+host = "127.0.0.1"
+port = 8765
+# Public HTTPS origin exposed by your tunnel (no trailing slash).
+# Example for ngrok free dev domain: "https://your-dev-domain.ngrok-free.dev"
+public_url = "https://your-dev-domain.ngrok-free.dev"
+mcp_path = "/mcp"
+# Reject launching under Administrator privileges to minimize blast radius.
+disallow_admin = true
+
+[security]
+# Default-Deny allowlist mode (strongly recommended).
+# Only paths inside `allowed_roots` can be read, searched, or modified.
+mode = "allowlist"
+
+# Explicitly grant directories you want Web AI to access.
+# Example: Obsidian Vault + active project workspace.
+allowed_roots = [
+  "C:\\Users\\YourName\\Documents\\ObsidianVault",
+  "D:\\Workspace",
+]
+
+# Extra denylist patterns enforced even inside allowed_roots.
+denied_patterns = [
+  "**/.git/**",
+  "**/.env",
+  "**/.env.*",
+  "**/*.pem",
+  "**/*.key",
+  "**/id_rsa*",
+  "**/config.toml",
+  "**/audit.log",
+  "**/oauth_state.json",
+]
+
+# Reject symlinks / NTFS junctions resolving outside allowed_roots.
+block_symlink_escape = true
+
+[limits]
+max_read_chars = 20000
+# Reject reading, writing, or patching files larger than this byte limit (default 10 MiB).
+max_file_bytes = 10485760
+max_search_results = 50
+# Cap total files scanned in a single `search_files` invocation.
+max_search_scanned_files = 5000
+max_directory_entries = 100
+# Patch preview tokens expire automatically after TTL seconds.
+patch_token_ttl_seconds = 600
+# Bound in-memory pending patch cache by entry count and total bytes (FIFO eviction).
+max_pending_patches = 32
+max_pending_patch_bytes = 33554432
+
+[oauth]
+# Access token lifetime (hours) and refresh token lifetime (days).
+access_token_ttl_hours = 24
+refresh_token_ttl_days = 30
+# Store hashed authorization password and signing keys outside the repo.
+state_dir = "%LOCALAPPDATA%\\gemini-win-mcp"
+
+[tunnel]
+# Supported providers: "ngrok", "cloudflared", "tailscale", "manual"
+provider = "ngrok"
+# Optional explicit binary path; leave empty to use PATH or managed binary.
+binary_path = ""
+domain = "your-dev-domain.ngrok-free.dev"
+# Disable ngrok local web inspector to avoid cleartext HTTP payload inspection.
+ngrok_disable_inspect = true
+
+[audit]
+enabled = true
+log_path = "%LOCALAPPDATA%\\gemini-win-mcp\\audit.log"

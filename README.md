@@ -1,0 +1,129 @@
+# gemini-win-mcp
+
+> Connect Web AI clients (such as **Gemini Web**) directly to your local Windows workspaces via **Streamable HTTP**, **OAuth 2.1 (PKCE)**, and **on-demand tunneling** — without running an always-on background service.
+
+## Why This Exists
+
+Most filesystem MCP servers target local `stdio` clients (Claude Desktop, Cursor). Connecting a **Web-based AI** back to your own Windows PC hits three practical walls:
+
+1. **Streamable HTTP + OAuth 2.1 (PKCE S256)** required by remote Web MCP connectors.
+2. **Safe public exposure** without leaving an always-on daemon open to the internet.
+3. **Preventing AI from corrupting long files** during multi-step edits.
+
+`gemini-win-mcp` packages all three into a single, auditable, on-demand workflow.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    WebAI["Web AI Client\n(e.g. Gemini Web)"] -- "HTTPS + OAuth 2.1 (PKCE S256)" --> Tunnel["On-Demand Tunnel\n(ngrok / Cloudflare / Tailscale)"]
+    Tunnel -- "127.0.0.1:8765/mcp" --> Auth["OAuth 2.1 + Bearer Middleware\n(RFC 9728 / 8414 / 7591)"]
+    Auth --> Server["gemini-win-mcp\n(Non-Admin Process)"]
+    Server --> Guard["Default-Deny PathGuard\n(Allowlist + Denylist + Symlink/Junction Check)"]
+    Guard --> FS["Allowed Local Workspaces\n(Obsidian Vault, Projects, etc.)"]
+    Server --> Audit["Redacted JSONL audit.log"]
+```
+
+## Key Features
+
+- **Default-Deny Workspace Allowlist**: Only explicitly configured directories are reachable. `.env`, `.git`, private keys (`*.pem`, `*.key`, `id_rsa*`), `..\` traversal, UNC paths, `\\?\` prefixes, NTFS Alternate Data Streams, reserved Windows device names (`CON`, `NUL`, `COM1`), and symlink/NTFS Junction escapes are blocked.
+- **On-Demand Exposure (Single-Window Toggle)**: No Windows service or startup task. The generated `.bat` launcher uses **Windows Terminal (`wt.exe`) split panes** when available so closing one window severs both the local server and the public tunnel.
+- **Two-Phase SHA-256 Atomic Patching**: `read_text_file_lines` → `preview_text_file_patch` → `commit_text_file_patch` verifies whole-file SHA-256 and file identity `(st_dev, st_ino)` before atomically replacing via `fsync` + `os.replace`, while preserving Windows CRLF line endings automatically.
+- **Self-Contained OAuth 2.1 (PKCE S256)**: Includes RFC 9728 / 8414 metadata, dynamic client registration, a local consent page with independent Approve/Deny forms (so pressing Enter never accidentally denies), PBKDF2-hashed local password with brute-force lockout, 24h access tokens, rotating 30d refresh tokens, and `/oauth/revoke`.
+- **Tunnel Agnostic**: Works out of the box with ngrok's free static dev domain (`--inspect=false` enabled by default), Cloudflare Named Tunnel, Tailscale Funnel, or a custom reverse proxy. See [`docs/TUNNELS.md`](docs/TUNNELS.md).
+- **Redacted JSONL Audit Trail**: Logs every tool call, latency, and security rejection while redacting raw file content, patch diffs, passwords, and tokens.
+
+## 3-Minute Quick Start
+
+### Prerequisites
+- Windows 10/11 (standard, non-Administrator user account)
+- Python `>= 3.11` and [`uv`](https://docs.astral.sh/uv/)
+- A tunnel provider (e.g., [ngrok](https://ngrok.com/) free static dev domain — see [`docs/TUNNELS.md`](docs/TUNNELS.md))
+- **Gemini Web connector eligibility** (if connecting via Gemini Web): Google currently requires a personal Google account (18+), US region, Web & App Activity enabled, and English UI for custom MCP connectors — see [Google's official help article](https://support.google.com/gemini/answer/17209137). Other Streamable HTTP + OAuth 2.1 MCP clients can connect without this restriction.
+
+### 1. Clone and install
+```powershell
+git clone https://github.com/qiaomai135/gemini-win-mcp.git
+cd gemini-win-mcp
+uv sync --no-editable
+```
+
+`--no-editable` supports Windows project paths with non-ASCII characters on Python 3.11. The commands below use `uv run --no-sync` to keep that installation in place.
+
+### 2. Run the interactive setup wizard
+```powershell
+uv run --no-sync gemini-win-mcp init
+```
+This walks you through selecting your allowed workspace directories, tunnel provider, and port, then generates:
+- `config.toml` (git-ignored)
+- `%LOCALAPPDATA%\gemini-win-mcp\oauth_state.json` (with a generated local authorization password)
+- An optional Desktop `.bat` launcher (`Start-gemini-win-mcp.bat`)
+
+### 3. Verify environment health
+```powershell
+uv run --no-sync gemini-win-mcp doctor
+```
+
+### 4. Start on demand & connect from Gemini Web
+1. Double-click `Start-gemini-win-mcp.bat` (or run `uv run --no-sync gemini-win-mcp serve` alongside your tunnel).
+2. In your Web AI client's MCP connector settings, enter your public MCP endpoint:
+   `https://<your-dev-domain>.ngrok-free.dev/mcp` (or `https://mcp.example.com/mcp`).
+3. Complete the OAuth consent page using your local password (run `uv run --no-sync gemini-win-mcp show-password` anytime to view it, `reset-password` to rotate it and revoke existing sessions, or `revoke-sessions` to invalidate all active tokens immediately).
+4. Close the terminal window when finished to immediately disconnect.
+
+## Exposed Tools (10)
+
+| Category | Tool | Access | Notes |
+| :--- | :--- | :--- | :--- |
+| Navigation | `list_roots` | Read-only | Returns configured allowlist roots (never exposes full drive list) |
+| Navigation | `list_directory` | Read-only | Lists allowed entries; hides protected/denied files & folders |
+| Navigation | `create_folder` | Write | Creates a folder inside an allowed root |
+| Navigation | `move_or_rename` | Destructive | Moves/renames within allowlist; refuses overwriting or moving a root |
+| Reading | `read_text_file` | Read-only | Reads UTF-8 text up to `limits.max_read_chars` |
+| Reading | `read_text_file_lines` | Read-only | Reads line ranges or `tail_lines`, returning whole-file `sha256` |
+| Search | `search_files` | Read-only | Recursive filename/content search with pagination; skips binaries & denied paths |
+| Writing | `write_text_file` | Destructive | Atomic UTF-8 write (`overwrite=false` by default) |
+| Patching | `preview_text_file_patch` | Read-only | Verifies SHA-256 & unique substring match; returns diff + one-time `patch_id` |
+| Patching | `commit_text_file_patch` | Destructive | Revalidates path, file identity & SHA-256, then atomically commits patch |
+
+## Recommended Preset: Gemini Web × Obsidian Vault
+
+Add your Obsidian vault directory to `security.allowed_roots` in `config.toml`, then add a personalization / saved instruction in Gemini:
+
+```text
+Obsidian Vault root: C:\Users\YourName\Documents\ObsidianVault
+For note tasks, search existing notes via my local MCP connector first, read with read_text_file_lines, and update files via preview_text_file_patch -> commit_text_file_patch while preserving [[wikilinks]].
+```
+
+## Security Model & Threat Boundaries
+
+- **Protected against**:
+  - Unauthenticated internet access (OAuth 2.1 PKCE `S256` + Bearer middleware)
+  - Privilege escalation (refuses to launch as Administrator by default)
+  - Directory traversal (`..\`), Windows extended/device prefixes (`\\?\`, `\\.\`), UNC paths, NTFS Alternate Data Streams (`file:stream`), reserved device names, and Symlink/NTFS Junction escapes
+  - Secret leakage inside workspaces (`.env`, `.git`, `*.pem`, `*.key`, `id_rsa*`, `config.toml`, `audit.log`)
+  - Arbitrary shell execution (intentionally omitted in v0.1.0)
+  - Concurrent edit clobbering (two-phase SHA-256 + inode identity checks)
+- **Out of scope**:
+  - A compromised host OS or malicious local process running under the same Windows user account
+  - Misconfiguration where an entire system drive (e.g. `C:\`) is manually added to `allowed_roots`
+
+## Practical Tips & Troubleshooting
+
+- **First-time ngrok blue screen**: Click **Visit Site** once on the ngrok free-tier interstitial to reach the local OAuth consent screen.
+- **Token lifetimes**: Access tokens last 24 hours and refresh tokens rotate with a 30-day lifetime (configurable in `[oauth]`). If a session expires, simply re-authorize once.
+- **Web client confirmation dialogs**: Some Web AI frontends may stall if multiple `destructiveHint: true` calls (`write_text_file` / `commit_text_file_patch`) are queued concurrently in a single turn. Prefer applying multi-file edits sequentially when using manual approval prompts.
+
+## Development & Testing
+
+```powershell
+uv sync --no-editable --extra dev
+uv run --no-sync ruff check src tests
+uv run --no-sync pytest -v
+```
+
+See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for module internals and design details.
+
+## License
+
+[MIT](LICENSE)
