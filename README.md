@@ -1,6 +1,7 @@
 # gemini-win-mcp
 
 [![CI](https://github.com/qiaomai135/gemini-win-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/qiaomai135/gemini-win-mcp/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/gemini-win-mcp.svg)](https://pypi.org/project/gemini-win-mcp/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB.svg)](pyproject.toml)
 
@@ -56,18 +57,24 @@ flowchart LR
 - A tunnel provider (e.g., [ngrok](https://ngrok.com/) free static dev domain — see [`docs/TUNNELS.md`](docs/TUNNELS.md))
 - **Gemini Web connector eligibility** (if connecting via Gemini Web): Google currently requires a personal Google account (18+), US region, Web & App Activity enabled, and English UI for custom MCP connectors — see [Google's official help article](https://support.google.com/gemini/answer/17209137). Other Streamable HTTP + OAuth 2.1 MCP clients can connect without this restriction.
 
-### 1. Clone and install
+### 1. Install
+Install from PyPI (recommended — keeps a persistent environment for the Desktop `.bat` launcher):
+```powershell
+uv tool install gemini-win-mcp
+# or: pip install gemini-win-mcp
+```
+
+Or install from source:
 ```powershell
 git clone https://github.com/qiaomai135/gemini-win-mcp.git
 cd gemini-win-mcp
 uv sync --no-editable
 ```
-
-`--no-editable` supports Windows project paths with non-ASCII characters on Python 3.11. The commands below use `uv run --no-sync` to keep that installation in place.
+(`--no-editable` supports Windows project paths with non-ASCII characters on Python 3.11; if running from source, prefix commands below with `uv run --no-sync`.)
 
 ### 2. Run the interactive setup wizard
 ```powershell
-uv run --no-sync gemini-win-mcp init
+gemini-win-mcp init
 ```
 This walks you through selecting your allowed workspace directories, tunnel provider, and port, then generates:
 - `config.toml` (git-ignored)
@@ -76,14 +83,14 @@ This walks you through selecting your allowed workspace directories, tunnel prov
 
 ### 3. Verify environment health
 ```powershell
-uv run --no-sync gemini-win-mcp doctor
+gemini-win-mcp doctor
 ```
 
 ### 4. Start on demand & connect from Gemini Web
-1. Double-click `Start-gemini-win-mcp.bat` (or run `uv run --no-sync gemini-win-mcp serve` alongside your tunnel).
+1. Double-click `Start-gemini-win-mcp.bat` (or run `gemini-win-mcp serve` alongside your tunnel).
 2. In your Web AI client's MCP connector settings, enter your public MCP endpoint:
    `https://<your-dev-domain>.ngrok-free.dev/mcp` (or `https://mcp.example.com/mcp`).
-3. Complete the OAuth consent page using your local password (run `uv run --no-sync gemini-win-mcp show-password` anytime to view it, `reset-password` to rotate it and revoke existing sessions, or `revoke-sessions` to invalidate all active tokens immediately).
+3. Complete the OAuth consent page using your local password (run `gemini-win-mcp show-password` anytime to view it, `reset-password` to rotate it and revoke existing sessions, or `revoke-sessions` to invalidate all active tokens immediately).
 4. Close the terminal window when finished to immediately disconnect.
 
 ## Exposed Tools (12)

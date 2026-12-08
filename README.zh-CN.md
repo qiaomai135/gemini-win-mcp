@@ -1,6 +1,7 @@
 # gemini-win-mcp
 
 [![CI](https://github.com/qiaomai135/gemini-win-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/qiaomai135/gemini-win-mcp/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/gemini-win-mcp.svg)](https://pypi.org/project/gemini-win-mcp/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB.svg)](pyproject.toml)
 
@@ -56,18 +57,24 @@ flowchart LR
 - 一个支持固定域名的 HTTPS 隧道（推荐免费 [ngrok](https://ngrok.com/) 静态开发域名，配置步骤见 [`docs/TUNNELS.md`](docs/TUNNELS.md)）
 - **Gemini 网页端账号门槛**（若通过 Gemini Web 接入）：Google 目前要求使用年满 18 岁的个人 Google 账号、位于美国地区、开启 Web 与应用活动记录，并将界面设为英语——详见 [Google 官方接入说明](https://support.google.com/gemini/answer/17209137)。其他支持 Streamable HTTP + OAuth 2.1 的 MCP 客户端不受此限制。
 
-### 1. 克隆仓库并安装
+### 1. 安装
+直接从 PyPI 安装（推荐，保留持久运行环境，生成的桌面 `.bat` 启动器可长期稳定使用）：
+```powershell
+uv tool install gemini-win-mcp
+# 或使用 pip：pip install gemini-win-mcp
+```
+
+也可以从源码安装：
 ```powershell
 git clone https://github.com/qiaomai135/gemini-win-mcp.git
 cd gemini-win-mcp
 uv sync --no-editable
 ```
-
-> 使用 `--no-editable` 可确保在 Python 3.11 + 中文 Windows 目录下稳定运行；后续命令配合 `uv run --no-sync` 保持该安装方式不被重置。
+> 使用 `--no-editable` 可确保在 Python 3.11 + 中文 Windows 目录下稳定运行；若从源码运行，给下面每条命令加上 `uv run --no-sync` 前缀即可。
 
 ### 2. 运行交互式初始化向导
 ```powershell
-uv run --no-sync gemini-win-mcp init
+gemini-win-mcp init
 ```
 向导会依次引导你选择允许 AI 访问的工作区目录、隧道类型与端口，并自动生成：
 - `config.toml`（已被 `.gitignore` 忽略，仅留本地）
@@ -76,17 +83,17 @@ uv run --no-sync gemini-win-mcp init
 
 ### 3. 运行环境自检
 ```powershell
-uv run --no-sync gemini-win-mcp doctor
+gemini-win-mcp doctor
 ```
 
 ### 4. 按需启动并连入 Gemini 网页端
-1. 双击桌面上的 `Start-gemini-win-mcp.bat`（或手工运行 `uv run --no-sync gemini-win-mcp serve` 并同时启动隧道）。
+1. 双击桌面上的 `Start-gemini-win-mcp.bat`（或手工运行 `gemini-win-mcp serve` 并同时启动隧道）。
 2. 在网页版 AI 客户端的自定义 MCP 连接器中填入你的公网端点：
    `https://<your-dev-domain>.ngrok-free.dev/mcp`（或 `https://mcp.example.com/mcp`）。
 3. 在弹出的本地授权确认页核对允许访问的目录，输入本地授权密码批准即可：
-   - 查看密码：`uv run --no-sync gemini-win-mcp show-password`
-   - 重置密码并踢出所有旧会话：`uv run --no-sync gemini-win-mcp reset-password`
-   - 立即吊销全部活跃令牌：`uv run --no-sync gemini-win-mcp revoke-sessions`
+   - 查看密码：`gemini-win-mcp show-password`
+   - 重置密码并踢出所有旧会话：`gemini-win-mcp reset-password`
+   - 立即吊销全部活跃令牌：`gemini-win-mcp revoke-sessions`
 4. 用完直接关闭终端窗口，本地服务与公网入口即刻断开。
 
 ## 暴露的 12 个核心工具
