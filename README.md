@@ -151,6 +151,14 @@ uv run --no-sync pytest -v
 
 See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for module internals and design details.
 
+## Glama MCP Directory
+
+Browse this server's tools, metadata, and quality score on [Glama](https://glama.ai/mcp/servers/qiaomai135/gemini-win-mcp):
+
+<a href="https://glama.ai/mcp/servers/qiaomai135/gemini-win-mcp">
+  <img width="380" height="200" src="https://glama.ai/mcp/servers/qiaomai135/gemini-win-mcp/badge" alt="gemini-win-mcp MCP server" />
+</a>
+
 ## License
 
 [MIT](LICENSE)

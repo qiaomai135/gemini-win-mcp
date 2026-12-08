@@ -154,6 +154,14 @@ uv run --no-sync pytest -v
 
 更多模块设计与工程细节见 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)。
 
+## Glama MCP 导航页
+
+也可以在 [Glama](https://glama.ai/mcp/servers/qiaomai135/gemini-win-mcp) 浏览本项目的工具清单与元数据：
+
+<a href="https://glama.ai/mcp/servers/qiaomai135/gemini-win-mcp">
+  <img width="380" height="200" src="https://glama.ai/mcp/servers/qiaomai135/gemini-win-mcp/badge" alt="gemini-win-mcp MCP server" />
+</a>
+
 ## 开源协议
 
 [MIT](LICENSE)
