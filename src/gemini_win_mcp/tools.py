@@ -922,12 +922,14 @@ class WorkspaceToolkit:
             truncated = stdout_truncated or stderr_truncated
 
             duration_ms = (time.perf_counter() - started) * 1000.0
+            cmd_sha = sha256_bytes(cleaned_cmd.encode("utf-8"))
             self.audit.record(
                 "run_powershell",
                 "error" if timed_out else "ok",
                 target=str(cwd),
                 details={
-                    "command_preview": cleaned_cmd[:200],
+                    "command_sha256": cmd_sha,
+                    "command_chars": len(cleaned_cmd),
                     "exit_code": exit_code,
                     "timed_out": timed_out,
                     "truncated": truncated,

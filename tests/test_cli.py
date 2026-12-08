@@ -307,6 +307,7 @@ def test_cli_init_cloudflared_interactive_and_non_interactive(
             "https://mcp.example.com",
             "--launcher-out",
             str(bat_ni),
+            "--disable-shell",
         ]
     )
     assert rc_ni == 0
@@ -314,9 +315,10 @@ def test_cli_init_cloudflared_interactive_and_non_interactive(
     assert loaded_ni.tunnel.provider == "cloudflared"
     assert loaded_ni.tunnel.domain == "gemini-win-mcp-tunnel"
     assert loaded_ni.server.public_url == "https://mcp.example.com"
+    assert loaded_ni.shell.enabled is False
     assert 'set "TUNNEL_DOMAIN=gemini-win-mcp-tunnel"' in bat_ni.read_text(encoding="utf-8")
 
-    # Interactive cloudflared wizard prompts for tunnel name and public origin separately.
+    # Interactive cloudflared wizard prompts for tunnel name, public origin, and shell opt-in.
     cfg_int = tmp_path / "cf_int.toml"
     answers = iter(
         [
@@ -327,6 +329,7 @@ def test_cli_init_cloudflared_interactive_and_non_interactive(
             "https://notes.example.com",  # Public HTTPS origin
             "",  # binary path
             "n",  # generate launcher
+            "n",  # disable run_powershell
         ]
     )
     monkeypatch.setattr("builtins.input", lambda _prompt="": next(answers))
@@ -335,6 +338,7 @@ def test_cli_init_cloudflared_interactive_and_non_interactive(
     loaded_int = load_config(cfg_int)
     assert loaded_int.tunnel.domain == "my-named-tunnel"
     assert loaded_int.server.public_url == "https://notes.example.com"
+    assert loaded_int.shell.enabled is False
 
 
 def test_cli_reset_password_and_revoke_sessions(

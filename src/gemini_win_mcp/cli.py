@@ -23,6 +23,7 @@ from gemini_win_mcp.config import (
     AppConfig,
     SecurityConfig,
     ServerConfig,
+    ShellConfig,
     TunnelConfig,
     expand_path,
     load_config,
@@ -197,6 +198,7 @@ def cmd_init(args: argparse.Namespace) -> int:
             domain = _normalize_domain(args.domain or "", public_url)
         tunnel_binary = (args.tunnel_binary or "").strip()
         launcher_out = expand_path(args.launcher_out) if args.launcher_out else None
+        shell_enabled = not args.disable_shell
     else:
         print("=== gemini-win-mcp Interactive Setup Wizard ===")
         print("Default-Deny security: only directories you list below will be accessible.\n")
@@ -268,6 +270,13 @@ def cmd_init(args: argparse.Namespace) -> int:
             default_bat = str(Path.home() / "Desktop" / "Start-gemini-win-mcp.bat")
             launcher_out = expand_path(_prompt("Launcher .bat output path", default=default_bat))
 
+        enable_shell_in = _prompt(
+            "Enable run_powershell tool? Note: PowerShell commands run with your Windows user "
+            "privileges and are NOT restricted by allowed_roots or denied_patterns. (y/n)",
+            default="y",
+        ).lower()
+        shell_enabled = enable_shell_in in {"y", "yes"}
+
     try:
         config = AppConfig(
             server=ServerConfig(port=port, public_url=public_url),
@@ -278,6 +287,7 @@ def cmd_init(args: argparse.Namespace) -> int:
                 domain=domain,
                 ngrok_disable_inspect=True,
             ),
+            shell=ShellConfig(enabled=shell_enabled),
         )
     except ValidationError as exc:
         print(f"[ERROR] Invalid configuration: {exc}", file=sys.stderr)
@@ -525,6 +535,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_init.add_argument("--domain", default="", help="Static domain or tunnel name")
     p_init.add_argument("--tunnel-binary", default="", help="Explicit tunnel executable path")
     p_init.add_argument("--launcher-out", default="", help="Optional .bat launcher output path")
+    p_init.add_argument(
+        "--disable-shell",
+        action="store_true",
+        help="Disable run_powershell in generated config.toml (filesystem-only mode)",
+    )
     p_init.add_argument("--force", action="store_true", help="Overwrite existing config.toml")
     p_init.set_defaults(func=cmd_init)
 

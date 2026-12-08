@@ -18,12 +18,12 @@
 
 `gemini-win-mcp` 将这三者打包成一个开箱即用、可审计、即开即断的 Windows 工作流。
 
-> **开箱即用满血能力，安全护栏按需收紧**  
-> `gemini-win-mcp` 默认开放全部 12 个工具——包括可撤销的系统回收站清理（`move_to_recycle_bin`）与非交互 UTF-8 PowerShell 执行（`run_powershell`，带前端确认、白名单工作目录、超时与输出上限），让新用户零配置即可体验完整能力；有更高安全隔离需求的用户可在 `config.toml` 中将 `[shell] enabled = false` 或 `security.allow_recycle_bin = false` 一键关闭。
+> **开箱即用满血能力，安全边界透明可选**  
+> `gemini-win-mcp` 提供完整 12 个工具（受控文件读写、可撤销系统回收站清理 `move_to_recycle_bin`、非交互 UTF-8 PowerShell `run_powershell`）。**重要说明**：`PathGuard` 仅校验 `run_powershell` 的初始工作目录（`working_dir`），PowerShell 进程以你当前普通 Windows 用户权限运行，**不受 `allowed_roots` 白名单与黑名单约束**。`init` 向导会明确提示并由你决定是否启用，也可随时在 `config.toml` 中设置 `[shell] enabled = false` 或 `security.allow_recycle_bin = false` 关闭。
 
 ## 效果预览
 
-| 本地 OAuth 2.1 授权确认页（明示白名单目录） | Gemini 网页端接入成功（同步全部 10 个受控工具） |
+| 本地 OAuth 2.1 授权确认页（明示白名单目录） | Gemini 网页端接入成功（连接器同步示例） |
 | :---: | :---: |
 | ![本地 OAuth 2.1 授权确认页](docs/assets/oauth-consent.png) | ![Gemini 网页端接入成功](docs/assets/gemini-tools-connected.png) |
 
@@ -46,7 +46,7 @@ flowchart LR
 - **两阶段 SHA-256 原子补丁**：`read_text_file_lines` → `preview_text_file_patch` → `commit_text_file_patch` 在提交前通过文件级互斥锁复验整文件 SHA-256 与文件身份 `(st_dev, st_ino)`，经 `fsync` + `os.replace` 原子替换落盘，并自动保持 Windows 的 CRLF 换行格式。
 - **自包含 OAuth 2.1 (PKCE S256)**：内置 RFC 9728 / 8414 / 8707 元数据、限流保护的动态客户端注册（DCR）、防回车误拒的独立 Approve/Deny 本地授权页、PBKDF2 密码校验与暴力破解锁定、Windows DPAPI 加密静态存储密码、24 小时访问令牌、30 天轮换刷新令牌，以及 `/oauth/revoke` 与一键吊销全部会话。
 - **不绑定单一隧道商**：默认适配 ngrok 免费静态开发域名（默认开启 `--inspect=false` 关闭本地明文抓包），也支持 Cloudflare Named Tunnel、Tailscale Funnel 或自定义反向代理。详见 [`docs/TUNNELS.md`](docs/TUNNELS.md)。
-- **自动脱敏的 JSONL 审计日志**：记录每次工具调用、耗时与安全拦截，同时自动脱敏文件正文、补丁 Diff、密码与令牌。
+- **自动脱敏的 JSONL 审计日志**：记录每次工具调用、耗时与安全拦截，同时自动脱敏文件正文、补丁 Diff、Shell 命令原文（仅记 SHA-256 与长度）、密码与令牌。
 
 ## 3 分钟快速上手
 
@@ -122,9 +122,10 @@ For note tasks, search existing notes via my local MCP connector first, read wit
   - 权限过大风险（默认拒绝以 Administrator 管理员权限启动）
   - 路径绕过攻击（`..\`、设备/长路径前缀 `\\?\` / `\\.\`、UNC 路径、NTFS ADS、保留设备名、Symlink / NTFS Junction 逃逸）
   - 工作区敏感信息泄露（`.env`、`.git`、`*.pem`、`*.key`、`id_rsa*`、`config.toml`、`audit.log`、`oauth_state.json`）
-  - 误操作永久删除与失控命令执行（清理仅走系统回收站；`run_powershell` 经前端确认、以普通用户权限在白名单目录执行且带超时/截断，可通过 `[shell] enabled = false` 一键关闭）
+  - 文件工具误操作导致的永久删除（清理仅走系统回收站，也可通过 `security.allow_recycle_bin = false` 关闭）
   - 并发编辑互相覆盖（两阶段 SHA-256 + 文件级互斥锁 + inode 身份复验）
 - **不在防护范围内**：
+  - **`run_powershell` 命令内部的访问范围**：启用 `[shell] enabled = true` 后，`PathGuard` 仅校验初始 `working_dir`，PowerShell 进程本身拥有当前非管理员 Windows 用户的全部读写执行权限，**不受 `allowed_roots` 白名单或 `denied_patterns` 黑名单限制**。如需严格按目录隔离的文件助手，请在 `init` 向导中选 `n` 或在 `config.toml` 设置 `[shell] enabled = false`。
   - 宿主机操作系统已被入侵，或同 Windows 用户账号下的恶意本地进程攻击
   - 用户主动将整块系统盘（如 `C:\`）手工加入 `allowed_roots`
 

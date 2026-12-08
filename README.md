@@ -18,14 +18,14 @@ Most filesystem MCP servers target local `stdio` clients (Claude Desktop, Cursor
 
 `gemini-win-mcp` packages all three into a single, auditable, on-demand workflow.
 
-> **Full capabilities out of the box, configurable guardrails**  
-> `gemini-win-mcp` ships with all 12 tools enabled by default — including reversible OS Recycle Bin cleanup (`move_to_recycle_bin`) and non-interactive UTF-8 PowerShell execution (`run_powershell`, with `destructiveHint` confirmation, allowlist working directory, timeout & output caps). Prefer a stricter filesystem-only setup? Set `[shell] enabled = false` or `security.allow_recycle_bin = false` in `config.toml` anytime.
+> **Full capabilities out of the box, clear security boundaries**  
+> `gemini-win-mcp` includes all 12 tools (filesystem operations, reversible OS Recycle Bin cleanup via `move_to_recycle_bin`, and non-interactive UTF-8 PowerShell via `run_powershell`). **Important:** `PathGuard` only validates `run_powershell`'s initial `working_dir` — commands executed by PowerShell run with your Windows user privileges and are **not** confined to `allowed_roots` or `denied_patterns`. The `init` wizard prompts you explicitly whether to enable `run_powershell`, and you can toggle `[shell] enabled = false` or `security.allow_recycle_bin = false` in `config.toml` anytime.
 
 ## Preview
 
-| Local OAuth 2.1 Consent Screen | Connected in Gemini Web (10 Scoped Tools) |
+| Local OAuth 2.1 Consent Screen | Connected in Gemini Web (Connector Setup Preview) |
 | :---: | :---: |
-| ![Local OAuth 2.1 Consent Screen](docs/assets/oauth-consent.png) | ![Connected in Gemini Web with 10 Scoped Tools](docs/assets/gemini-tools-connected.png) |
+| ![Local OAuth 2.1 Consent Screen](docs/assets/oauth-consent.png) | ![Connected in Gemini Web Connector Preview](docs/assets/gemini-tools-connected.png) |
 
 ## Architecture
 
@@ -46,7 +46,7 @@ flowchart LR
 - **Two-Phase SHA-256 Atomic Patching**: `read_text_file_lines` → `preview_text_file_patch` → `commit_text_file_patch` holds a per-file lock to verify whole-file SHA-256 and file identity `(st_dev, st_ino)` before atomically replacing via `fsync` + `os.replace`, preventing concurrent clobbering while preserving Windows CRLF line endings automatically.
 - **Self-Contained OAuth 2.1 (PKCE S256)**: Includes RFC 9728 / 8414 / 8707 metadata, rate-limited dynamic client registration, a local consent page with independent Approve/Deny forms (so pressing Enter never accidentally denies), PBKDF2-hashed local password with brute-force lockout and Windows DPAPI storage protection, 24h access tokens, rotating 30d refresh tokens, `/oauth/revoke`, and `revoke-sessions`.
 - **Tunnel Agnostic**: Works out of the box with ngrok's free static dev domain (`--inspect=false` enabled by default), Cloudflare Named Tunnel, Tailscale Funnel, or a custom reverse proxy. See [`docs/TUNNELS.md`](docs/TUNNELS.md).
-- **Redacted JSONL Audit Trail**: Logs every tool call, latency, and security rejection while redacting raw file content, patch diffs, passwords, and tokens.
+- **Redacted JSONL Audit Trail**: Logs every tool call, latency, and security rejection while redacting raw file content, patch diffs, shell command text (recording only SHA-256 & length), passwords, and tokens.
 
 ## 3-Minute Quick Start
 
@@ -119,9 +119,10 @@ For note tasks, search existing notes via my local MCP connector first, read wit
   - Privilege escalation (refuses to launch as Administrator by default)
   - Directory traversal (`..\`), Windows extended/device prefixes (`\\?\`, `\\.\`), UNC paths, NTFS Alternate Data Streams (`file:stream`), reserved device names, and Symlink/NTFS Junction escapes
   - Secret leakage inside workspaces (`.env`, `.git`, `*.pem`, `*.key`, `id_rsa*`, `config.toml`, `audit.log`, `oauth_state.json`)
-  - Accidental permanent deletion & unapproved shell execution (cleanup only moves to OS Recycle Bin; `run_powershell` requires destructive confirmation, runs non-admin inside allowed roots with timeout/output caps, and can be disabled via `[shell] enabled = false`)
-  - Concurrent edit clobbering (two-phase SHA-256 + inode identity checks)
+  - Accidental permanent deletion via filesystem tools (cleanup only moves to OS Recycle Bin; `move_to_recycle_bin` can also be disabled via `security.allow_recycle_bin = false`)
+  - Concurrent edit clobbering (two-phase SHA-256 + per-file locking + inode identity checks)
 - **Out of scope**:
+  - **Commands executed inside `run_powershell`**: When `[shell] enabled = true`, `PathGuard` only checks the initial `working_dir`; PowerShell itself runs with your full non-admin Windows user permissions and is **not** sandboxed by `allowed_roots` or `denied_patterns`. If you want strict directory-level isolation, choose `n` in `gemini-win-mcp init` or set `[shell] enabled = false` in `config.toml`.
   - A compromised host OS or malicious local process running under the same Windows user account
   - Misconfiguration where an entire system drive (e.g. `C:\`) is manually added to `allowed_roots`
 

@@ -74,11 +74,22 @@ def test_audit_logger_redacts_secrets_and_respects_disabled(tmp_path: Path) -> N
 
     enabled_path = tmp_path / "enabled.log"
     enabled = AuditLogger(enabled_path, enabled=True)
-    enabled.record("oauth", "rejected", details={"password": "p@ss", "token": "abc"})
+    enabled.record(
+        "oauth",
+        "rejected",
+        details={
+            "password": "p@ss",
+            "token": "abc",
+            "command": "curl -H Bearer_secret",
+            "client_secret": "cs_123",
+        },
+    )
     events = _read_audit_events(enabled_path)
     assert len(events) == 1
     assert events[0]["details"]["password"] == "[REDACTED]"
     assert events[0]["details"]["token"] == "[REDACTED]"
+    assert events[0]["details"]["command"] == "[REDACTED]"
+    assert events[0]["details"]["client_secret"] == "[REDACTED]"
 
 
 def test_list_roots_and_directory_skips_protected(
@@ -509,11 +520,11 @@ def test_run_powershell_opt_in_execution_guards_and_limits(tmp_path: Path) -> No
     )
 
     if os.name == "nt":
-        ok_cmd = "Write-Output '你好 PowerShell'; (Get-Location).Path"
+        ok_cmd = "Write-Output '你好 PowerShell SUPER_SECRET_TOKEN_999'; (Get-Location).Path"
         trunc_cmd = "Write-Output ('A' * 1200)"
         timeout_cmd = "Start-Sleep -Seconds 5"
     else:
-        ok_cmd = "printf '你好 PowerShell\\n'; pwd"
+        ok_cmd = "printf '你好 PowerShell SUPER_SECRET_TOKEN_999\\n'; pwd"
         trunc_cmd = "python3 -c \"print('A' * 1200)\""
         timeout_cmd = "sleep 5"
 
@@ -523,6 +534,14 @@ def test_run_powershell_opt_in_execution_guards_and_limits(tmp_path: Path) -> No
     assert res["timed_out"] is False
     assert "你好 PowerShell" in res["stdout"]
     assert Path(res["working_dir"]) == root.resolve()
+
+    # Audit log must never store raw shell command text or embedded secrets (only hash & length).
+    raw_audit = audit_log.read_text(encoding="utf-8")
+    assert "SUPER_SECRET_TOKEN_999" not in raw_audit
+    shell_events = [e for e in _read_audit_events(audit_log) if e["tool"] == "run_powershell"]
+    ok_ev = [e for e in shell_events if e["status"] == "ok"][-1]
+    assert len(ok_ev["details"]["command_sha256"]) == 64
+    assert ok_ev["details"]["command_chars"] == len(ok_cmd)
 
     # Working directory outside allowlist is rejected.
     bad_cwd = enabled_tk.run_powershell("echo bad", working_dir=str(outside))
