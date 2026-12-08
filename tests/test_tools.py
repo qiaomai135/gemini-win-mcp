@@ -10,7 +10,7 @@ import pytest
 from fastmcp import FastMCP
 
 from gemini_win_mcp.audit import AuditLogger
-from gemini_win_mcp.config import LimitsConfig
+from gemini_win_mcp.config import LimitsConfig, ShellConfig
 from gemini_win_mcp.patcher import PatchEngine
 from gemini_win_mcp.security import PathGuard
 from gemini_win_mcp.tools import WorkspaceToolkit, register_tools
@@ -270,6 +270,15 @@ def test_fastmcp_registers_all_tools_with_annotations(
     assert "move_to_recycle_bin" not in no_recycle_names
     assert len(no_recycle_names) == 10
 
+    # run_powershell is hidden by default and exposed only when enable_shell=True.
+    assert "run_powershell" not in by_name
+    mcp_with_shell = FastMCP("test-with-shell")
+    register_tools(mcp_with_shell, toolkit, enable_shell=True)
+    with_shell = {tool.name: tool for tool in asyncio.run(mcp_with_shell.list_tools())}
+    assert "run_powershell" in with_shell
+    assert with_shell["run_powershell"].annotations.destructive_hint is True
+    assert len(with_shell) == 12
+
 
 def test_move_or_rename_blocks_directory_containing_protected_path(tmp_path: Path) -> None:
     root = tmp_path / "vault"
@@ -460,3 +469,76 @@ def test_move_to_recycle_bin_guards_and_reversible_execution(tmp_path: Path) -> 
     # 5. Verify Windows 64-bit SHFILEOPSTRUCTW ABI struct size matches Win32 header (56 bytes).
     if os.name == "nt" and ctypes.sizeof(ctypes.c_void_p) == 8:
         assert ctypes.sizeof(_SHFILEOPSTRUCTW) == 56
+
+
+def test_run_powershell_opt_in_execution_guards_and_limits(tmp_path: Path) -> None:
+    import os
+
+    root = tmp_path / "vault"
+    outside = tmp_path / "outside"
+    root.mkdir()
+    outside.mkdir()
+    (root / "hello.txt").write_text("hi\n", encoding="utf-8")
+
+    guard = PathGuard(allowed_roots=[root])
+    audit_log = tmp_path / "logs" / "shell_audit.log"
+
+    # Disabled by default -> rejected.
+    disabled_tk = WorkspaceToolkit(
+        guard=guard,
+        patcher=PatchEngine(),
+        audit=AuditLogger(audit_log, enabled=True),
+        shell_config=ShellConfig(enabled=False),
+    )
+    dis_res = disabled_tk.run_powershell("echo hello")
+    assert dis_res["ok"] is False
+    assert dis_res["status"] == "rejected"
+    assert dis_res["reason"] == "shell_disabled"
+
+    # Enabled -> runs inside allowed working_dir, supports UTF-8 Chinese output, enforces bounds.
+    enabled_tk = WorkspaceToolkit(
+        guard=guard,
+        patcher=PatchEngine(),
+        audit=AuditLogger(audit_log, enabled=True),
+        shell_config=ShellConfig(
+            enabled=True,
+            default_timeout_seconds=10,
+            max_timeout_seconds=15,
+            max_output_chars=500,
+        ),
+    )
+
+    if os.name == "nt":
+        ok_cmd = "Write-Output '你好 PowerShell'; (Get-Location).Path"
+        trunc_cmd = "Write-Output ('A' * 1200)"
+        timeout_cmd = "Start-Sleep -Seconds 5"
+    else:
+        ok_cmd = "printf '你好 PowerShell\\n'; pwd"
+        trunc_cmd = "python3 -c \"print('A' * 1200)\""
+        timeout_cmd = "sleep 5"
+
+    res = enabled_tk.run_powershell(ok_cmd)
+    assert res["ok"] is True
+    assert res["exit_code"] == 0
+    assert res["timed_out"] is False
+    assert "你好 PowerShell" in res["stdout"]
+    assert Path(res["working_dir"]) == root.resolve()
+
+    # Working directory outside allowlist is rejected.
+    bad_cwd = enabled_tk.run_powershell("echo bad", working_dir=str(outside))
+    assert bad_cwd["ok"] is False
+    assert bad_cwd["status"] == "rejected"
+    assert bad_cwd["reason"] == "outside_allowed_roots"
+
+    # Output exceeding max_output_chars is truncated safely.
+    trunc = enabled_tk.run_powershell(trunc_cmd)
+    assert trunc["ok"] is True
+    assert trunc["truncated"] is True
+    assert len(trunc["stdout"]) == 500
+
+    # Timeout returns structured timeout response without raising.
+    timed = enabled_tk.run_powershell(timeout_cmd, timeout_seconds=1)
+    assert timed["ok"] is False
+    assert timed["status"] == "timeout"
+    assert timed["timed_out"] is True
+    assert timed["exit_code"] is None

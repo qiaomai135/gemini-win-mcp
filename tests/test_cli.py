@@ -158,6 +158,8 @@ def test_example_config_toml_loads_cleanly() -> None:
     assert cfg.limits.max_search_scanned_files == 5000
     assert cfg.limits.max_pending_patches == 32
     assert cfg.limits.max_pending_patch_bytes == 32 * 1024 * 1024
+    assert cfg.security.allow_recycle_bin is True
+    assert cfg.shell.enabled is False
 
 
 def test_render_launcher_bat_fallbacks_empty_public_url(tmp_path: Path) -> None:

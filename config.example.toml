@@ -72,6 +72,16 @@ domain = "your-dev-domain.ngrok-free.dev"
 # Disable ngrok local web inspector to avoid cleartext HTTP payload inspection.
 ngrok_disable_inspect = true
 
+[shell]
+# Opt-in PowerShell execution tool (`run_powershell`). Disabled by default so
+# conservative workspace setups expose only filesystem tools; set to true to enable.
+enabled = false
+# Optional explicit shell binary path; leave empty to auto-detect powershell.exe / pwsh.
+executable = ""
+default_timeout_seconds = 30
+max_timeout_seconds = 300
+max_output_chars = 20000
+
 [audit]
 enabled = true
 log_path = "%LOCALAPPDATA%\\gemini-win-mcp\\audit.log"

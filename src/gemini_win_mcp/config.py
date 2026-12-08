@@ -96,6 +96,14 @@ class TunnelConfig(BaseModel):
     ngrok_disable_inspect: bool = True
 
 
+class ShellConfig(BaseModel):
+    enabled: bool = False
+    executable: str = ""
+    default_timeout_seconds: int = Field(default=30, ge=5, le=300)
+    max_timeout_seconds: int = Field(default=300, ge=5, le=600)
+    max_output_chars: int = Field(default=20000, ge=500, le=200000)
+
+
 class AuditConfig(BaseModel):
     enabled: bool = True
     log_path: str = "%LOCALAPPDATA%\\gemini-win-mcp\\audit.log"
@@ -107,6 +115,7 @@ class AppConfig(BaseModel):
     limits: LimitsConfig = Field(default_factory=LimitsConfig)
     oauth: OAuthConfig = Field(default_factory=OAuthConfig)
     tunnel: TunnelConfig = Field(default_factory=TunnelConfig)
+    shell: ShellConfig = Field(default_factory=ShellConfig)
     audit: AuditConfig = Field(default_factory=AuditConfig)
 
     def resolved_allowed_roots(self) -> list[Path]:

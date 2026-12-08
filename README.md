@@ -18,8 +18,8 @@ Most filesystem MCP servers target local `stdio` clients (Claude Desktop, Cursor
 
 `gemini-win-mcp` packages all three into a single, auditable, on-demand workflow.
 
-> **Why no shell execution or permanent deletion?**  
-> Unlike full coding-agent bridges, `gemini-win-mcp` intentionally omits arbitrary command execution and permanent file deletion (`os.remove` / `rmtree`). File cleanup is reversible via the OS Recycle Bin (`move_to_recycle_bin`, toggleable via `security.allow_recycle_bin`) so you can safely connect a Web AI to personal Obsidian vaults with a minimal blast radius.
+> **Safe by default, full power when you want it**  
+> Out of the box, `gemini-win-mcp` exposes only scoped filesystem tools with reversible OS Recycle Bin cleanup (`move_to_recycle_bin`) — no permanent deletion and no shell execution enabled by default. Power users who want to run Python/git/CLI workflows from Gemini Web can opt in to `run_powershell` with a single line in `config.toml` (`[shell] enabled = true`).
 
 ## Preview
 
@@ -86,7 +86,7 @@ uv run --no-sync gemini-win-mcp doctor
 3. Complete the OAuth consent page using your local password (run `uv run --no-sync gemini-win-mcp show-password` anytime to view it, `reset-password` to rotate it and revoke existing sessions, or `revoke-sessions` to invalidate all active tokens immediately).
 4. Close the terminal window when finished to immediately disconnect.
 
-## Exposed Tools (11)
+## Exposed Tools (11 Default + 1 Opt-in)
 
 | Category | Tool | Access | Notes |
 | :--- | :--- | :--- | :--- |
@@ -101,6 +101,7 @@ uv run --no-sync gemini-win-mcp doctor
 | Writing | `write_text_file` | Destructive | Atomic UTF-8 write (`overwrite=false` by default) |
 | Patching | `preview_text_file_patch` | Read-only | Verifies SHA-256 & unique substring match; returns diff + one-time `patch_id` |
 | Patching | `commit_text_file_patch` | Destructive | Revalidates path, file identity & SHA-256, then atomically commits patch |
+| Shell *(opt-in)* | `run_powershell` | Destructive | Hidden by default; set `[shell] enabled = true` in `config.toml` to run non-interactive UTF-8 PowerShell inside allowed roots with timeout & output caps |
 
 ## Recommended Preset: Gemini Web × Obsidian Vault
 
@@ -118,7 +119,7 @@ For note tasks, search existing notes via my local MCP connector first, read wit
   - Privilege escalation (refuses to launch as Administrator by default)
   - Directory traversal (`..\`), Windows extended/device prefixes (`\\?\`, `\\.\`), UNC paths, NTFS Alternate Data Streams (`file:stream`), reserved device names, and Symlink/NTFS Junction escapes
   - Secret leakage inside workspaces (`.env`, `.git`, `*.pem`, `*.key`, `id_rsa*`, `config.toml`, `audit.log`, `oauth_state.json`)
-  - Arbitrary shell execution & permanent deletion (intentionally omitted; cleanup only moves to OS Recycle Bin)
+  - Accidental permanent deletion & unapproved shell execution (cleanup only moves to OS Recycle Bin; `run_powershell` is disabled by default and requires explicit opt-in + destructive confirmation)
   - Concurrent edit clobbering (two-phase SHA-256 + inode identity checks)
 - **Out of scope**:
   - A compromised host OS or malicious local process running under the same Windows user account

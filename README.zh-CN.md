@@ -18,8 +18,8 @@
 
 `gemini-win-mcp` 将这三者打包成一个开箱即用、可审计、即开即断的 Windows 工作流。
 
-> **为什么刻意不做 Shell 执行与永久物理删除？**  
-> 与偏重开发调试、开放终端命令执行的 Coding Agent 桥接工具不同，`gemini-win-mcp` 主动克制权限边界，绝不提供任意命令执行或永久删除（`os.remove` / `rmtree`）；文件清理仅通过可恢复的系统回收站（`move_to_recycle_bin`，支持在配置中一键关闭），专注个人 Obsidian 笔记库的安全读写。
+> **默认克制，按需解锁全部生产力**  
+> 开箱默认只开放受控文件工具与可撤销的系统回收站清理（`move_to_recycle_bin`），不启用命令执行、不做永久物理删除，让 Obsidian / 文档用户零顾虑上手；需要让 Gemini 跑 Python、git 或本机脚本时，在 `config.toml` 中加一行 `[shell] enabled = true` 即可解锁 `run_powershell`。
 
 ## 效果预览
 
@@ -89,7 +89,7 @@ uv run --no-sync gemini-win-mcp doctor
    - 立即吊销全部活跃令牌：`uv run --no-sync gemini-win-mcp revoke-sessions`
 4. 用完直接关闭终端窗口，本地服务与公网入口即刻断开。
 
-## 暴露的 11 个核心工具
+## 暴露的工具（默认 11 个 + 1 个可选）
 
 | 分类 | 工具名 | 权限级别 | 说明 |
 | :--- | :--- | :--- | :--- |
@@ -104,6 +104,7 @@ uv run --no-sync gemini-win-mcp doctor
 | 写入 | `write_text_file` | 破坏性 | 原子写入 UTF-8 文件（默认 `overwrite=false` 防误覆盖） |
 | 补丁 | `preview_text_file_patch` | 只读 | 校验 SHA-256 与唯一精确子串匹配，返回 unified diff 与一次性 `patch_id` |
 | 补丁 | `commit_text_file_patch` | 破坏性 | 加文件锁二次校验路径、文件身份与 SHA-256 后原子落盘 |
+| 终端 *(可选)* | `run_powershell` | 破坏性 | 默认关闭隐藏；在 `config.toml` 设置 `[shell] enabled = true` 后启用，在白名单目录内非交互执行 UTF-8 PowerShell 命令（带超时与输出截断） |
 
 ## 推荐场景：Gemini Web × Obsidian 笔记库
 
@@ -121,7 +122,7 @@ For note tasks, search existing notes via my local MCP connector first, read wit
   - 权限过大风险（默认拒绝以 Administrator 管理员权限启动）
   - 路径绕过攻击（`..\`、设备/长路径前缀 `\\?\` / `\\.\`、UNC 路径、NTFS ADS、保留设备名、Symlink / NTFS Junction 逃逸）
   - 工作区敏感信息泄露（`.env`、`.git`、`*.pem`、`*.key`、`id_rsa*`、`config.toml`、`audit.log`、`oauth_state.json`）
-  - 任意命令执行与永久物理删除（刻意不提供；文件清理仅走可恢复的系统回收站）
+  - 误操作永久删除与未授权命令执行（清理仅走系统回收站；`run_powershell` 默认关闭，须显式开启并经前端确认）
   - 并发编辑互相覆盖（两阶段 SHA-256 + 文件级互斥锁 + inode 身份复验）
 - **不在防护范围内**：
   - 宿主机操作系统已被入侵，或同 Windows 用户账号下的恶意本地进程攻击

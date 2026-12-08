@@ -1,12 +1,14 @@
-"""Core 11 filesystem tools and FastMCP registration."""
+"""Core filesystem tools, optional PowerShell execution, and FastMCP registration."""
 
 from __future__ import annotations
 
+import base64
 import ctypes
 import fnmatch
 import os
 import secrets
 import shutil
+import subprocess
 import tempfile
 import time
 from collections.abc import Callable
@@ -16,7 +18,7 @@ from typing import Any
 from fastmcp import FastMCP
 
 from gemini_win_mcp.audit import AuditLogger, utc_now_iso
-from gemini_win_mcp.config import LimitsConfig
+from gemini_win_mcp.config import LimitsConfig, ShellConfig
 from gemini_win_mcp.patcher import (
     FileTooLargeError,
     PatchEngine,
@@ -101,6 +103,43 @@ def _send_to_recycle_bin(path: Path) -> str:
     return str(candidate)
 
 
+def _coerce_output_text(value: str | bytes | None) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, bytes):
+        return value.decode("utf-8", errors="replace")
+    return value
+
+
+def _build_shell_argv(command: str, executable: str = "") -> list[str]:
+    """Build a non-interactive UTF-8 command invocation for PowerShell (or POSIX fallback)."""
+    explicit = executable.strip()
+    if os.name == "nt":
+        shell_exe = explicit or shutil.which("powershell.exe") or shutil.which("pwsh") or "powershell.exe"
+        wrapped = (
+            "[Console]::InputEncoding = [System.Text.UTF8Encoding]::new($false)\n"
+            "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)\n"
+            "$OutputEncoding = [System.Text.UTF8Encoding]::new($false)\n"
+            f"{command}\n"
+        )
+        encoded = base64.b64encode(wrapped.encode("utf-16-le")).decode("ascii")
+        return [
+            shell_exe,
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-EncodedCommand",
+            encoded,
+        ]
+
+    shell_exe = explicit or shutil.which("pwsh") or shutil.which("bash") or "/bin/sh"
+    exe_name = Path(shell_exe).name.lower()
+    if exe_name in {"pwsh", "powershell", "powershell.exe"}:
+        return [shell_exe, "-NoProfile", "-NonInteractive", "-Command", command]
+    return [shell_exe, "-c", command]
+
+
 class WorkspaceToolkit:
     """Implements the allowlist-guarded local filesystem tools with audit logging."""
 
@@ -112,6 +151,7 @@ class WorkspaceToolkit:
         audit: AuditLogger,
         limits: LimitsConfig | None = None,
         allow_recycle_bin: bool = True,
+        shell_config: ShellConfig | None = None,
         recycle_fn: Callable[[Path], str] | None = None,
     ) -> None:
         self.guard = guard
@@ -119,6 +159,7 @@ class WorkspaceToolkit:
         self.audit = audit
         self.limits = limits or LimitsConfig()
         self.allow_recycle_bin = allow_recycle_bin
+        self.shell_config = shell_config or ShellConfig()
         self._recycle_fn = recycle_fn or _send_to_recycle_bin
 
     def _error_response(
@@ -810,14 +851,117 @@ class WorkspaceToolkit:
                 tool="move_to_recycle_bin", target=path, exc=exc, started=started
             )
 
+    # 12. run_powershell (opt-in via [shell] enabled = true)
+    def run_powershell(
+        self,
+        command: str,
+        working_dir: str = "",
+        timeout_seconds: int | None = None,
+    ) -> dict[str, Any]:
+        """Run a non-interactive PowerShell command inside an allowed workspace directory.
+
+        Disabled by default; enable explicitly via `[shell] enabled = true` in `config.toml`.
+        """
+        started = time.perf_counter()
+        target_for_audit = working_dir.strip() or "<default_root>"
+        try:
+            if not self.shell_config.enabled:
+                raise PathAccessDenied("shell_disabled", "run_powershell")
+            cleaned_cmd = command.strip()
+            if not cleaned_cmd:
+                raise ValueError("command must not be empty.")
+
+            if working_dir.strip():
+                cwd = self.guard.validate(working_dir, must_exist=True)
+            else:
+                if not self.guard.allowed_roots:
+                    raise PathAccessDenied("no_allowed_roots_configured", "")
+                cwd = self.guard.validate(self.guard.allowed_roots[0], must_exist=True)
+            if not cwd.is_dir():
+                raise NotADirectoryError(f"working_dir is not a directory: {cwd}")
+            target_for_audit = str(cwd)
+
+            requested_timeout = (
+                self.shell_config.default_timeout_seconds
+                if timeout_seconds is None
+                else timeout_seconds
+            )
+            timeout = max(1, min(requested_timeout, self.shell_config.max_timeout_seconds))
+            max_chars = self.shell_config.max_output_chars
+            argv = _build_shell_argv(cleaned_cmd, self.shell_config.executable)
+
+            timed_out = False
+            exit_code: int | None
+            try:
+                proc = subprocess.run(
+                    argv,
+                    cwd=str(cwd),
+                    stdin=subprocess.DEVNULL,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=timeout,
+                    check=False,
+                )
+                exit_code = proc.returncode
+                stdout = _coerce_output_text(proc.stdout)
+                stderr = _coerce_output_text(proc.stderr)
+            except subprocess.TimeoutExpired as exc:
+                timed_out = True
+                exit_code = None
+                stdout = _coerce_output_text(exc.stdout)
+                stderr = _coerce_output_text(exc.stderr)
+
+            stdout_truncated = len(stdout) > max_chars
+            stderr_truncated = len(stderr) > max_chars
+            if stdout_truncated:
+                stdout = stdout[:max_chars]
+            if stderr_truncated:
+                stderr = stderr[:max_chars]
+            truncated = stdout_truncated or stderr_truncated
+
+            duration_ms = (time.perf_counter() - started) * 1000.0
+            self.audit.record(
+                "run_powershell",
+                "error" if timed_out else "ok",
+                target=str(cwd),
+                details={
+                    "command_preview": cleaned_cmd[:200],
+                    "exit_code": exit_code,
+                    "timed_out": timed_out,
+                    "truncated": truncated,
+                    "stdout_chars": len(stdout),
+                    "stderr_chars": len(stderr),
+                },
+                duration_ms=duration_ms,
+            )
+            return {
+                "ok": not timed_out,
+                "status": "timeout" if timed_out else "completed",
+                "working_dir": str(cwd),
+                "exit_code": exit_code,
+                "timed_out": timed_out,
+                "timeout_seconds": timeout,
+                "truncated": truncated,
+                "stdout": stdout,
+                "stderr": stderr,
+                "timestamp": utc_now_iso(),
+            }
+        except _HANDLED_TOOL_ERRORS as exc:
+            return self._error_response(
+                tool="run_powershell", target=target_for_audit, exc=exc, started=started
+            )
+
 
 def register_tools(
     mcp: FastMCP,
     toolkit: WorkspaceToolkit,
     *,
     allow_recycle_bin: bool | None = None,
+    enable_shell: bool | None = None,
 ) -> None:
-    """Register all allowlist-guarded filesystem tools on a FastMCP server."""
+    """Register all allowlist-guarded filesystem (and optional shell) tools on a FastMCP server."""
     readonly_hints = {
         "readOnlyHint": True,
         "destructiveHint": False,
@@ -903,5 +1047,13 @@ def register_tools(
             toolkit.move_to_recycle_bin,
             name="move_to_recycle_bin",
             title="Move File or Folder to Recycle Bin",
+            annotations=destructive_hints,
+        )
+    should_enable_shell = toolkit.shell_config.enabled if enable_shell is None else enable_shell
+    if should_enable_shell:
+        mcp.tool(
+            toolkit.run_powershell,
+            name="run_powershell",
+            title="Run PowerShell Command in Workspace",
             annotations=destructive_hints,
         )
