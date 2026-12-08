@@ -18,8 +18,8 @@ Most filesystem MCP servers target local `stdio` clients (Claude Desktop, Cursor
 
 `gemini-win-mcp` packages all three into a single, auditable, on-demand workflow.
 
-> **Why no shell execution or file deletion?**  
-> Unlike full coding-agent bridges, `gemini-win-mcp` intentionally omits arbitrary command execution and file deletion so you can safely connect a Web AI to personal Obsidian vaults and document workspaces with a minimal blast radius.
+> **Why no shell execution or permanent deletion?**  
+> Unlike full coding-agent bridges, `gemini-win-mcp` intentionally omits arbitrary command execution and permanent file deletion (`os.remove` / `rmtree`). File cleanup is reversible via the OS Recycle Bin (`move_to_recycle_bin`, toggleable via `security.allow_recycle_bin`) so you can safely connect a Web AI to personal Obsidian vaults with a minimal blast radius.
 
 ## Preview
 
@@ -86,7 +86,7 @@ uv run --no-sync gemini-win-mcp doctor
 3. Complete the OAuth consent page using your local password (run `uv run --no-sync gemini-win-mcp show-password` anytime to view it, `reset-password` to rotate it and revoke existing sessions, or `revoke-sessions` to invalidate all active tokens immediately).
 4. Close the terminal window when finished to immediately disconnect.
 
-## Exposed Tools (10)
+## Exposed Tools (11)
 
 | Category | Tool | Access | Notes |
 | :--- | :--- | :--- | :--- |
@@ -94,6 +94,7 @@ uv run --no-sync gemini-win-mcp doctor
 | Navigation | `list_directory` | Read-only | Lists allowed entries; hides protected/denied files & folders |
 | Navigation | `create_folder` | Write | Creates a folder inside an allowed root |
 | Navigation | `move_or_rename` | Destructive | Moves/renames within allowlist; refuses overwriting or moving a root |
+| Cleanup | `move_to_recycle_bin` | Destructive | Reversible OS Recycle Bin delete (never permanent; files by default, directories require `allow_directory=true`; toggleable via `security.allow_recycle_bin`) |
 | Reading | `read_text_file` | Read-only | Reads UTF-8 text up to `limits.max_read_chars` |
 | Reading | `read_text_file_lines` | Read-only | Reads line ranges or `tail_lines`, returning whole-file `sha256` |
 | Search | `search_files` | Read-only | Recursive filename/content search with pagination; skips binaries & denied paths |
@@ -117,7 +118,7 @@ For note tasks, search existing notes via my local MCP connector first, read wit
   - Privilege escalation (refuses to launch as Administrator by default)
   - Directory traversal (`..\`), Windows extended/device prefixes (`\\?\`, `\\.\`), UNC paths, NTFS Alternate Data Streams (`file:stream`), reserved device names, and Symlink/NTFS Junction escapes
   - Secret leakage inside workspaces (`.env`, `.git`, `*.pem`, `*.key`, `id_rsa*`, `config.toml`, `audit.log`, `oauth_state.json`)
-  - Arbitrary shell execution (intentionally omitted in v0.1.0)
+  - Arbitrary shell execution & permanent deletion (intentionally omitted; cleanup only moves to OS Recycle Bin)
   - Concurrent edit clobbering (two-phase SHA-256 + inode identity checks)
 - **Out of scope**:
   - A compromised host OS or malicious local process running under the same Windows user account

@@ -1,12 +1,15 @@
-"""Core 10 filesystem tools and FastMCP registration."""
+"""Core 11 filesystem tools and FastMCP registration."""
 
 from __future__ import annotations
 
+import ctypes
 import fnmatch
 import os
+import secrets
 import shutil
 import tempfile
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -41,9 +44,65 @@ _DEFAULT_SKIP_DIR_NAMES: frozenset[str] = frozenset(
 )
 _HANDLED_TOOL_ERRORS = (PathAccessDenied, PatchError, OSError, ValueError, shutil.Error)
 
+_FO_DELETE = 0x0003
+_FOF_SILENT = 0x0004
+_FOF_NOCONFIRMATION = 0x0010
+_FOF_ALLOWUNDO = 0x0040
+_FOF_NOERRORUI = 0x0400
+
+
+class _SHFILEOPSTRUCTW(ctypes.Structure):
+    if ctypes.sizeof(ctypes.c_void_p) == 4:
+        _pack_ = 1
+    _fields_ = [
+        ("hwnd", ctypes.c_void_p),
+        ("wFunc", ctypes.c_uint),
+        ("pFrom", ctypes.POINTER(ctypes.c_wchar)),
+        ("pTo", ctypes.POINTER(ctypes.c_wchar)),
+        ("fFlags", ctypes.c_uint16),
+        ("fAnyOperationsAborted", ctypes.c_int),
+        ("hNameMappings", ctypes.c_void_p),
+        ("lpszProgressTitle", ctypes.c_wchar_p),
+    ]
+
+
+def _send_to_recycle_bin(path: Path) -> str:
+    """Move a file or folder to the OS Recycle Bin / Trash (never permanently delete)."""
+    if os.name == "nt":
+        # create_unicode_buffer appends one trailing NUL; adding one more gives double-NUL pFrom.
+        from_buf = ctypes.create_unicode_buffer(f"{path}\0")
+        op = _SHFILEOPSTRUCTW(
+            hwnd=None,
+            wFunc=_FO_DELETE,
+            pFrom=from_buf,
+            pTo=None,
+            fFlags=_FOF_ALLOWUNDO | _FOF_NOCONFIRMATION | _FOF_NOERRORUI | _FOF_SILENT,
+            fAnyOperationsAborted=0,
+            hNameMappings=None,
+            lpszProgressTitle=None,
+        )
+        shell32 = ctypes.WinDLL("shell32", use_last_error=True)
+        shell32.SHFileOperationW.argtypes = [ctypes.POINTER(_SHFILEOPSTRUCTW)]
+        shell32.SHFileOperationW.restype = ctypes.c_int
+        rc = shell32.SHFileOperationW(ctypes.byref(op))
+        if rc != 0 or op.fAnyOperationsAborted:
+            raise OSError(
+                f"Failed to move path to Windows Recycle Bin (SHFileOperationW rc={rc}): {path}"
+            )
+        return "windows_recycle_bin"
+
+    # POSIX fallback: move into XDG Trash directory so deletion remains reversible.
+    trash_files = Path.home() / ".local" / "share" / "Trash" / "files"
+    trash_files.mkdir(parents=True, exist_ok=True)
+    candidate = trash_files / path.name
+    if candidate.exists():
+        candidate = trash_files / f"{path.stem}_{secrets.token_hex(4)}{path.suffix}"
+    shutil.move(str(path), str(candidate))
+    return str(candidate)
+
 
 class WorkspaceToolkit:
-    """Implements the 10 allowlist-guarded local filesystem tools with audit logging."""
+    """Implements the allowlist-guarded local filesystem tools with audit logging."""
 
     def __init__(
         self,
@@ -52,11 +111,15 @@ class WorkspaceToolkit:
         patcher: PatchEngine,
         audit: AuditLogger,
         limits: LimitsConfig | None = None,
+        allow_recycle_bin: bool = True,
+        recycle_fn: Callable[[Path], str] | None = None,
     ) -> None:
         self.guard = guard
         self.patcher = patcher
         self.audit = audit
         self.limits = limits or LimitsConfig()
+        self.allow_recycle_bin = allow_recycle_bin
+        self._recycle_fn = recycle_fn or _send_to_recycle_bin
 
     def _error_response(
         self,
@@ -692,9 +755,69 @@ class WorkspaceToolkit:
                 started=started,
             )
 
+    # 11. move_to_recycle_bin
+    def move_to_recycle_bin(self, path: str, allow_directory: bool = False) -> dict[str, Any]:
+        """Move a file (or directory when allow_directory=True) to the OS Recycle Bin.
 
-def register_tools(mcp: FastMCP, toolkit: WorkspaceToolkit) -> None:
-    """Register all 10 allowlist-guarded filesystem tools on a FastMCP server."""
+        Never performs permanent deletion. Refuses allowed roots and directories containing
+        protected internal paths.
+        """
+        started = time.perf_counter()
+        try:
+            if not self.allow_recycle_bin:
+                raise PathAccessDenied("recycle_bin_disabled", path)
+
+            resolved = self.guard.validate(path, must_exist=True)
+            resolved_norm = os.path.normcase(str(resolved))
+            for root in self.guard.allowed_roots:
+                if resolved_norm == os.path.normcase(str(root)):
+                    raise PathAccessDenied("cannot_delete_allowed_root", path)
+
+            is_dir = resolved.is_dir()
+            if is_dir:
+                if not allow_directory:
+                    raise IsADirectoryError(
+                        f"Refusing to recycle directory unless allow_directory=True: {resolved}"
+                    )
+                if self.guard.contains_protected_path(resolved):
+                    raise PathAccessDenied("contains_protected_internal_path", path)
+
+            with self.patcher.file_lock(resolved):
+                if not resolved.exists():
+                    raise FileNotFoundError(f"Path does not exist: {resolved}")
+                destination = self._recycle_fn(resolved)
+
+            item_type = "dir" if is_dir else "file"
+            duration_ms = (time.perf_counter() - started) * 1000.0
+            self.audit.record(
+                "move_to_recycle_bin",
+                "ok",
+                target=str(resolved),
+                details={"type": item_type, "destination": destination},
+                duration_ms=duration_ms,
+            )
+            return {
+                "ok": True,
+                "status": "recycled",
+                "path": str(resolved),
+                "type": item_type,
+                "destination": destination,
+                "reversible": True,
+                "timestamp": utc_now_iso(),
+            }
+        except _HANDLED_TOOL_ERRORS as exc:
+            return self._error_response(
+                tool="move_to_recycle_bin", target=path, exc=exc, started=started
+            )
+
+
+def register_tools(
+    mcp: FastMCP,
+    toolkit: WorkspaceToolkit,
+    *,
+    allow_recycle_bin: bool | None = None,
+) -> None:
+    """Register all allowlist-guarded filesystem tools on a FastMCP server."""
     readonly_hints = {
         "readOnlyHint": True,
         "destructiveHint": False,
@@ -774,3 +897,11 @@ def register_tools(mcp: FastMCP, toolkit: WorkspaceToolkit) -> None:
         title="Commit Text File Patch",
         annotations=destructive_hints,
     )
+    enable_recycle = toolkit.allow_recycle_bin if allow_recycle_bin is None else allow_recycle_bin
+    if enable_recycle:
+        mcp.tool(
+            toolkit.move_to_recycle_bin,
+            name="move_to_recycle_bin",
+            title="Move File or Folder to Recycle Bin",
+            annotations=destructive_hints,
+        )

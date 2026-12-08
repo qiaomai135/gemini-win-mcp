@@ -77,10 +77,11 @@ def build_app(
         patcher=patcher,
         audit=audit,
         limits=config.limits,
+        allow_recycle_bin=config.security.allow_recycle_bin,
     )
 
     mcp = FastMCP("gemini-win-mcp")
-    register_tools(mcp, toolkit)
+    register_tools(mcp, toolkit, allow_recycle_bin=config.security.allow_recycle_bin)
 
     oauth = OAuthManager.from_config(config, audit=audit)
 

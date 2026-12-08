@@ -65,6 +65,7 @@ class SecurityConfig(BaseModel):
         ]
     )
     block_symlink_escape: bool = True
+    allow_recycle_bin: bool = True
 
 
 class LimitsConfig(BaseModel):

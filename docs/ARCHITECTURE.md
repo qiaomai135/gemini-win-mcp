@@ -70,6 +70,7 @@ gemini-win-mcp/
 | 目录 | `list_directory` | 列出允许路径下的子项，支持 `max_entries` 截断 |
 | 目录 | `create_folder` | 在允许路径下建目录，可选 `create_parents` |
 | 目录 | `move_or_rename` | 源与目标均须通过路径校验，严禁覆盖已存在目标 |
+| 清理 | `move_to_recycle_bin` | 移入系统回收站（可恢复、绝不永久删除；默认仅单文件，禁止删根目录与受保护目录，可由 `security.allow_recycle_bin` 关闭） |
 | 读取 | `read_text_file` | UTF-8 读取，默认字符上限可配置 |
 | 读取 | `read_text_file_lines` | 按行范围或尾部 N 行读取，返回整文件 `sha256` |
 | 检索 | `search_files` | 递归按文件名/内容检索，跳过黑名单文件，支持分页 `offset` |

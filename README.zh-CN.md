@@ -18,8 +18,8 @@
 
 `gemini-win-mcp` 将这三者打包成一个开箱即用、可审计、即开即断的 Windows 工作流。
 
-> **为什么刻意不做 Shell 执行与物理删除？**  
-> 与偏重开发调试、开放终端命令执行的 Coding Agent 桥接工具不同，`gemini-win-mcp` 主动克制权限边界，专注个人 Obsidian 笔记库与文档工作区的安全读写，将风险面压到最低。
+> **为什么刻意不做 Shell 执行与永久物理删除？**  
+> 与偏重开发调试、开放终端命令执行的 Coding Agent 桥接工具不同，`gemini-win-mcp` 主动克制权限边界，绝不提供任意命令执行或永久删除（`os.remove` / `rmtree`）；文件清理仅通过可恢复的系统回收站（`move_to_recycle_bin`，支持在配置中一键关闭），专注个人 Obsidian 笔记库的安全读写。
 
 ## 效果预览
 
@@ -89,7 +89,7 @@ uv run --no-sync gemini-win-mcp doctor
    - 立即吊销全部活跃令牌：`uv run --no-sync gemini-win-mcp revoke-sessions`
 4. 用完直接关闭终端窗口，本地服务与公网入口即刻断开。
 
-## 暴露的 10 个核心工具
+## 暴露的 11 个核心工具
 
 | 分类 | 工具名 | 权限级别 | 说明 |
 | :--- | :--- | :--- | :--- |
@@ -97,6 +97,7 @@ uv run --no-sync gemini-win-mcp doctor
 | 目录导航 | `list_directory` | 只读 | 列出目录内容，自动隐藏受保护和黑名单条目 |
 | 目录导航 | `create_folder` | 写入 | 在白名单目录内新建文件夹 |
 | 目录导航 | `move_or_rename` | 破坏性 | 白名单内移动/重命名；禁止覆盖已有目标、移动根目录或含受保护路径的目录 |
+| 安全清理 | `move_to_recycle_bin` | 破坏性 | 移入系统回收站（可撤销恢复、绝不永久删除；默认仅限单文件，删目录需显式传 `allow_directory=true`，可通过 `security.allow_recycle_bin` 关闭） |
 | 读取 | `read_text_file` | 只读 | 读取 UTF-8 文本，受 `limits.max_read_chars` 与 `max_file_bytes` 限制 |
 | 读取 | `read_text_file_lines` | 只读 | 按行范围或尾部 N 行读取，并返回整文件 `sha256` |
 | 检索 | `search_files` | 只读 | 递归按文件名/正文搜索并分页；跳过二进制、受保护路径及 `node_modules`/`.venv` 等构建目录 |
@@ -120,7 +121,7 @@ For note tasks, search existing notes via my local MCP connector first, read wit
   - 权限过大风险（默认拒绝以 Administrator 管理员权限启动）
   - 路径绕过攻击（`..\`、设备/长路径前缀 `\\?\` / `\\.\`、UNC 路径、NTFS ADS、保留设备名、Symlink / NTFS Junction 逃逸）
   - 工作区敏感信息泄露（`.env`、`.git`、`*.pem`、`*.key`、`id_rsa*`、`config.toml`、`audit.log`、`oauth_state.json`）
-  - 任意命令执行与物理删除（v0.1.0 刻意不提供）
+  - 任意命令执行与永久物理删除（刻意不提供；文件清理仅走可恢复的系统回收站）
   - 并发编辑互相覆盖（两阶段 SHA-256 + 文件级互斥锁 + inode 身份复验）
 - **不在防护范围内**：
   - 宿主机操作系统已被入侵，或同 Windows 用户账号下的恶意本地进程攻击

@@ -232,7 +232,7 @@ def test_security_rejection_logged_to_audit(
     assert len(rejected) == 2
 
 
-def test_fastmcp_registers_all_10_tools_with_annotations(
+def test_fastmcp_registers_all_tools_with_annotations(
     env: tuple[Path, Path, Path, WorkspaceToolkit],
 ) -> None:
     _, _, _, toolkit = env
@@ -253,6 +253,7 @@ def test_fastmcp_registers_all_10_tools_with_annotations(
         "write_text_file",
         "preview_text_file_patch",
         "commit_text_file_patch",
+        "move_to_recycle_bin",
     }
     assert set(by_name.keys()) == expected_names
     assert by_name["read_text_file"].annotations.read_only_hint is True
@@ -260,6 +261,14 @@ def test_fastmcp_registers_all_10_tools_with_annotations(
     assert by_name["write_text_file"].annotations.destructive_hint is True
     assert by_name["commit_text_file_patch"].annotations.destructive_hint is True
     assert by_name["move_or_rename"].annotations.destructive_hint is True
+    assert by_name["move_to_recycle_bin"].annotations.destructive_hint is True
+
+    # Setting allow_recycle_bin=False hides move_to_recycle_bin completely.
+    mcp_no_recycle = FastMCP("test-no-recycle")
+    register_tools(mcp_no_recycle, toolkit, allow_recycle_bin=False)
+    no_recycle_names = {tool.name for tool in asyncio.run(mcp_no_recycle.list_tools())}
+    assert "move_to_recycle_bin" not in no_recycle_names
+    assert len(no_recycle_names) == 10
 
 
 def test_move_or_rename_blocks_directory_containing_protected_path(tmp_path: Path) -> None:
@@ -357,3 +366,97 @@ def test_search_files_skips_build_dirs_respects_scan_limit_and_metadata(tmp_path
     assert capped["truncated"] is True
     assert capped["stop_reason"] == "max_scanned_files"
     assert capped["next_offset"] is None
+
+
+def test_move_to_recycle_bin_guards_and_reversible_execution(tmp_path: Path) -> None:
+    import ctypes
+    import os
+
+    from gemini_win_mcp.tools import _SHFILEOPSTRUCTW
+
+    root = tmp_path / "vault"
+    outside = tmp_path / "outside"
+    sub = root / "temp_dir"
+    protected_dir = root / "internal"
+    for d in (root, outside, sub, protected_dir):
+        d.mkdir(parents=True, exist_ok=True)
+
+    draft = root / "draft.md"
+    draft.write_text("temp note\n", encoding="utf-8")
+    (sub / "child.md").write_text("child\n", encoding="utf-8")
+    env_file = root / ".env"
+    env_file.write_text("SECRET=1\n", encoding="utf-8")
+    protected_file = protected_dir / "state.json"
+    protected_file.write_text("{}", encoding="utf-8")
+    outside_file = outside / "keep.txt"
+    outside_file.write_text("keep", encoding="utf-8")
+
+    recycled_paths: list[Path] = []
+
+    def _fake_recycle(target: Path) -> str:
+        recycled_paths.append(target)
+        return "mock_recycle_bin"
+
+    guard = PathGuard(
+        allowed_roots=[root],
+        denied_patterns=["**/.env"],
+        extra_protected_paths=[protected_file],
+    )
+    audit_log = tmp_path / "logs" / "audit.log"
+    toolkit = WorkspaceToolkit(
+        guard=guard,
+        patcher=PatchEngine(),
+        audit=AuditLogger(audit_log, enabled=True),
+        allow_recycle_bin=True,
+        recycle_fn=_fake_recycle,
+    )
+
+    # 1. Single file inside allowlist succeeds and records audit log.
+    ok_res = toolkit.move_to_recycle_bin(str(draft))
+    assert ok_res["ok"] is True
+    assert ok_res["status"] == "recycled"
+    assert ok_res["type"] == "file"
+    assert ok_res["reversible"] is True
+    assert recycled_paths == [draft.resolve()]
+
+    # 2. Directory requires explicit allow_directory=True.
+    dir_blocked = toolkit.move_to_recycle_bin(str(sub))
+    assert dir_blocked["ok"] is False
+    assert dir_blocked["error_type"] == "IsADirectoryError"
+
+    dir_ok = toolkit.move_to_recycle_bin(str(sub), allow_directory=True)
+    assert dir_ok["ok"] is True
+    assert dir_ok["type"] == "dir"
+
+    # 3. Allowed root, protected directory, denied file, and outside path are all rejected.
+    root_res = toolkit.move_to_recycle_bin(str(root), allow_directory=True)
+    assert root_res["ok"] is False
+    assert root_res["reason"] == "cannot_delete_allowed_root"
+
+    prot_res = toolkit.move_to_recycle_bin(str(protected_dir), allow_directory=True)
+    assert prot_res["ok"] is False
+    assert prot_res["reason"] == "contains_protected_internal_path"
+
+    env_res = toolkit.move_to_recycle_bin(str(env_file))
+    assert env_res["ok"] is False
+    assert env_res["status"] == "rejected"
+
+    out_res = toolkit.move_to_recycle_bin(str(outside_file))
+    assert out_res["ok"] is False
+    assert out_res["reason"] == "outside_allowed_roots"
+
+    # 4. Disabled switch blocks invocation even if called directly.
+    disabled_toolkit = WorkspaceToolkit(
+        guard=guard,
+        patcher=PatchEngine(),
+        audit=AuditLogger(tmp_path / "disabled_audit.log", enabled=False),
+        allow_recycle_bin=False,
+        recycle_fn=_fake_recycle,
+    )
+    dis_res = disabled_toolkit.move_to_recycle_bin(str(draft))
+    assert dis_res["ok"] is False
+    assert dis_res["reason"] == "recycle_bin_disabled"
+
+    # 5. Verify Windows 64-bit SHFILEOPSTRUCTW ABI struct size matches Win32 header (56 bytes).
+    if os.name == "nt" and ctypes.sizeof(ctypes.c_void_p) == 8:
+        assert ctypes.sizeof(_SHFILEOPSTRUCTW) == 56
