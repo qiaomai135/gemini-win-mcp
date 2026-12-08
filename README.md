@@ -21,6 +21,12 @@ Most filesystem MCP servers target local `stdio` clients (Claude Desktop, Cursor
 > **Why no shell execution or file deletion?**  
 > Unlike full coding-agent bridges, `gemini-win-mcp` intentionally omits arbitrary command execution and file deletion so you can safely connect a Web AI to personal Obsidian vaults and document workspaces with a minimal blast radius.
 
+## Preview
+
+| Local OAuth 2.1 Consent Screen | Connected in Gemini Web (10 Scoped Tools) |
+| :---: | :---: |
+| ![Local OAuth 2.1 Consent Screen](docs/assets/oauth-consent.png) | ![Connected in Gemini Web with 10 Scoped Tools](docs/assets/gemini-tools-connected.png) |
+
 ## Architecture
 
 ```mermaid

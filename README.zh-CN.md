@@ -21,6 +21,12 @@
 > **为什么刻意不做 Shell 执行与物理删除？**  
 > 与偏重开发调试、开放终端命令执行的 Coding Agent 桥接工具不同，`gemini-win-mcp` 主动克制权限边界，专注个人 Obsidian 笔记库与文档工作区的安全读写，将风险面压到最低。
 
+## 效果预览
+
+| 本地 OAuth 2.1 授权确认页（明示白名单目录） | Gemini 网页端接入成功（同步全部 10 个受控工具） |
+| :---: | :---: |
+| ![本地 OAuth 2.1 授权确认页](docs/assets/oauth-consent.png) | ![Gemini 网页端接入成功](docs/assets/gemini-tools-connected.png) |
+
 ## 架构概览
 
 ```mermaid
