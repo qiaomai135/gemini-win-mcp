@@ -123,6 +123,7 @@ For note tasks, search existing notes via my local MCP connector first, read wit
   - Concurrent edit clobbering (two-phase SHA-256 + per-file locking + inode identity checks)
 - **Out of scope**:
   - **Commands executed inside `run_powershell`**: When `[shell] enabled = true`, `PathGuard` only checks the initial `working_dir`; PowerShell itself runs with your full non-admin Windows user permissions and is **not** sandboxed by `allowed_roots` or `denied_patterns`. If you want strict directory-level isolation, choose `n` in `gemini-win-mcp init` or set `[shell] enabled = false` in `config.toml`.
+  - **Indirect prompt injection**: Malicious instructions hidden inside untrusted web pages or external documents could attempt to steer the AI into invoking `run_powershell` or modifying files. When working with untrusted content, consider disabling `[shell] enabled = false` or carefully reviewing every tool command before approving.
   - A compromised host OS or malicious local process running under the same Windows user account
   - Misconfiguration where an entire system drive (e.g. `C:\`) is manually added to `allowed_roots`
 

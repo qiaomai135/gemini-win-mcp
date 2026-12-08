@@ -126,6 +126,7 @@ For note tasks, search existing notes via my local MCP connector first, read wit
   - 并发编辑互相覆盖（两阶段 SHA-256 + 文件级互斥锁 + inode 身份复验）
 - **不在防护范围内**：
   - **`run_powershell` 命令内部的访问范围**：启用 `[shell] enabled = true` 后，`PathGuard` 仅校验初始 `working_dir`，PowerShell 进程本身拥有当前非管理员 Windows 用户的全部读写执行权限，**不受 `allowed_roots` 白名单或 `denied_patterns` 黑名单限制**。如需严格按目录隔离的文件助手，请在 `init` 向导中选 `n` 或在 `config.toml` 设置 `[shell] enabled = false`。
+  - **间接提示注入（Prompt Injection）**：不可信网页或外部文档中隐藏的恶意指令，可能会诱导 AI 调用 `run_powershell` 或修改本地文件。让 AI 处理不可信内容（网页、陌生人发来的文档）时，建议临时关闭 `[shell] enabled = false`，或逐条人工仔细审核弹出的命令后再放行。
   - 宿主机操作系统已被入侵，或同 Windows 用户账号下的恶意本地进程攻击
   - 用户主动将整块系统盘（如 `C:\`）手工加入 `allowed_roots`
 
