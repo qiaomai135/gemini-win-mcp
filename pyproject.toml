@@ -5,12 +5,42 @@ description = "Secure, on-demand Windows local filesystem MCP server for Web AI 
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
+authors = [{ name = "qiaomai135" }]
+keywords = [
+    "mcp",
+    "model-context-protocol",
+    "gemini",
+    "windows",
+    "obsidian",
+    "oauth2",
+    "fastmcp",
+    "streamable-http",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Intended Audience :: End Users/Desktop",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: Microsoft :: Windows",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Software Development :: Libraries",
+    "Topic :: Utilities",
+]
 dependencies = [
     "fastmcp>=2.0.0",
     "pydantic>=2.7.0",
     "starlette>=0.40.0",
     "uvicorn>=0.30.0",
 ]
+
+[project.urls]
+Homepage = "https://github.com/qiaomai135/gemini-win-mcp"
+Repository = "https://github.com/qiaomai135/gemini-win-mcp"
+Issues = "https://github.com/qiaomai135/gemini-win-mcp/issues"
+Changelog = "https://github.com/qiaomai135/gemini-win-mcp/releases"
 
 [project.optional-dependencies]
 dev = [
