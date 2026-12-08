@@ -18,8 +18,8 @@ Most filesystem MCP servers target local `stdio` clients (Claude Desktop, Cursor
 
 `gemini-win-mcp` packages all three into a single, auditable, on-demand workflow.
 
-> **Safe by default, full power when you want it**  
-> Out of the box, `gemini-win-mcp` exposes only scoped filesystem tools with reversible OS Recycle Bin cleanup (`move_to_recycle_bin`) — no permanent deletion and no shell execution enabled by default. Power users who want to run Python/git/CLI workflows from Gemini Web can opt in to `run_powershell` with a single line in `config.toml` (`[shell] enabled = true`).
+> **Full capabilities out of the box, configurable guardrails**  
+> `gemini-win-mcp` ships with all 12 tools enabled by default — including reversible OS Recycle Bin cleanup (`move_to_recycle_bin`) and non-interactive UTF-8 PowerShell execution (`run_powershell`, with `destructiveHint` confirmation, allowlist working directory, timeout & output caps). Prefer a stricter filesystem-only setup? Set `[shell] enabled = false` or `security.allow_recycle_bin = false` in `config.toml` anytime.
 
 ## Preview
 
@@ -86,7 +86,7 @@ uv run --no-sync gemini-win-mcp doctor
 3. Complete the OAuth consent page using your local password (run `uv run --no-sync gemini-win-mcp show-password` anytime to view it, `reset-password` to rotate it and revoke existing sessions, or `revoke-sessions` to invalidate all active tokens immediately).
 4. Close the terminal window when finished to immediately disconnect.
 
-## Exposed Tools (11 Default + 1 Opt-in)
+## Exposed Tools (12)
 
 | Category | Tool | Access | Notes |
 | :--- | :--- | :--- | :--- |
@@ -94,14 +94,14 @@ uv run --no-sync gemini-win-mcp doctor
 | Navigation | `list_directory` | Read-only | Lists allowed entries; hides protected/denied files & folders |
 | Navigation | `create_folder` | Write | Creates a folder inside an allowed root |
 | Navigation | `move_or_rename` | Destructive | Moves/renames within allowlist; refuses overwriting or moving a root |
-| Cleanup | `move_to_recycle_bin` | Destructive | Reversible OS Recycle Bin delete (never permanent; files by default, directories require `allow_directory=true`; toggleable via `security.allow_recycle_bin`) |
+| Cleanup | `move_to_recycle_bin` | Destructive | Reversible OS Recycle Bin delete (never permanent; files by default, directories require `allow_directory=true`; disable via `security.allow_recycle_bin = false`) |
 | Reading | `read_text_file` | Read-only | Reads UTF-8 text up to `limits.max_read_chars` |
 | Reading | `read_text_file_lines` | Read-only | Reads line ranges or `tail_lines`, returning whole-file `sha256` |
 | Search | `search_files` | Read-only | Recursive filename/content search with pagination; skips binaries & denied paths |
 | Writing | `write_text_file` | Destructive | Atomic UTF-8 write (`overwrite=false` by default) |
 | Patching | `preview_text_file_patch` | Read-only | Verifies SHA-256 & unique substring match; returns diff + one-time `patch_id` |
 | Patching | `commit_text_file_patch` | Destructive | Revalidates path, file identity & SHA-256, then atomically commits patch |
-| Shell *(opt-in)* | `run_powershell` | Destructive | Hidden by default; set `[shell] enabled = true` in `config.toml` to run non-interactive UTF-8 PowerShell inside allowed roots with timeout & output caps |
+| Shell | `run_powershell` | Destructive | Runs non-interactive UTF-8 PowerShell inside allowed roots with timeout & output caps (disable via `[shell] enabled = false`) |
 
 ## Recommended Preset: Gemini Web × Obsidian Vault
 
@@ -119,7 +119,7 @@ For note tasks, search existing notes via my local MCP connector first, read wit
   - Privilege escalation (refuses to launch as Administrator by default)
   - Directory traversal (`..\`), Windows extended/device prefixes (`\\?\`, `\\.\`), UNC paths, NTFS Alternate Data Streams (`file:stream`), reserved device names, and Symlink/NTFS Junction escapes
   - Secret leakage inside workspaces (`.env`, `.git`, `*.pem`, `*.key`, `id_rsa*`, `config.toml`, `audit.log`, `oauth_state.json`)
-  - Accidental permanent deletion & unapproved shell execution (cleanup only moves to OS Recycle Bin; `run_powershell` is disabled by default and requires explicit opt-in + destructive confirmation)
+  - Accidental permanent deletion & unapproved shell execution (cleanup only moves to OS Recycle Bin; `run_powershell` requires destructive confirmation, runs non-admin inside allowed roots with timeout/output caps, and can be disabled via `[shell] enabled = false`)
   - Concurrent edit clobbering (two-phase SHA-256 + inode identity checks)
 - **Out of scope**:
   - A compromised host OS or malicious local process running under the same Windows user account

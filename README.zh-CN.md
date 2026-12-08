@@ -18,8 +18,8 @@
 
 `gemini-win-mcp` 将这三者打包成一个开箱即用、可审计、即开即断的 Windows 工作流。
 
-> **默认克制，按需解锁全部生产力**  
-> 开箱默认只开放受控文件工具与可撤销的系统回收站清理（`move_to_recycle_bin`），不启用命令执行、不做永久物理删除，让 Obsidian / 文档用户零顾虑上手；需要让 Gemini 跑 Python、git 或本机脚本时，在 `config.toml` 中加一行 `[shell] enabled = true` 即可解锁 `run_powershell`。
+> **开箱即用满血能力，安全护栏按需收紧**  
+> `gemini-win-mcp` 默认开放全部 12 个工具——包括可撤销的系统回收站清理（`move_to_recycle_bin`）与非交互 UTF-8 PowerShell 执行（`run_powershell`，带前端确认、白名单工作目录、超时与输出上限），让新用户零配置即可体验完整能力；有更高安全隔离需求的用户可在 `config.toml` 中将 `[shell] enabled = false` 或 `security.allow_recycle_bin = false` 一键关闭。
 
 ## 效果预览
 
@@ -89,7 +89,7 @@ uv run --no-sync gemini-win-mcp doctor
    - 立即吊销全部活跃令牌：`uv run --no-sync gemini-win-mcp revoke-sessions`
 4. 用完直接关闭终端窗口，本地服务与公网入口即刻断开。
 
-## 暴露的工具（默认 11 个 + 1 个可选）
+## 暴露的 12 个核心工具
 
 | 分类 | 工具名 | 权限级别 | 说明 |
 | :--- | :--- | :--- | :--- |
@@ -97,14 +97,14 @@ uv run --no-sync gemini-win-mcp doctor
 | 目录导航 | `list_directory` | 只读 | 列出目录内容，自动隐藏受保护和黑名单条目 |
 | 目录导航 | `create_folder` | 写入 | 在白名单目录内新建文件夹 |
 | 目录导航 | `move_or_rename` | 破坏性 | 白名单内移动/重命名；禁止覆盖已有目标、移动根目录或含受保护路径的目录 |
-| 安全清理 | `move_to_recycle_bin` | 破坏性 | 移入系统回收站（可撤销恢复、绝不永久删除；默认仅限单文件，删目录需显式传 `allow_directory=true`，可通过 `security.allow_recycle_bin` 关闭） |
+| 安全清理 | `move_to_recycle_bin` | 破坏性 | 移入系统回收站（可撤销恢复、绝不永久删除；默认仅限单文件，删目录需显式传 `allow_directory=true`，可通过 `security.allow_recycle_bin = false` 关闭） |
 | 读取 | `read_text_file` | 只读 | 读取 UTF-8 文本，受 `limits.max_read_chars` 与 `max_file_bytes` 限制 |
 | 读取 | `read_text_file_lines` | 只读 | 按行范围或尾部 N 行读取，并返回整文件 `sha256` |
 | 检索 | `search_files` | 只读 | 递归按文件名/正文搜索并分页；跳过二进制、受保护路径及 `node_modules`/`.venv` 等构建目录 |
 | 写入 | `write_text_file` | 破坏性 | 原子写入 UTF-8 文件（默认 `overwrite=false` 防误覆盖） |
 | 补丁 | `preview_text_file_patch` | 只读 | 校验 SHA-256 与唯一精确子串匹配，返回 unified diff 与一次性 `patch_id` |
 | 补丁 | `commit_text_file_patch` | 破坏性 | 加文件锁二次校验路径、文件身份与 SHA-256 后原子落盘 |
-| 终端 *(可选)* | `run_powershell` | 破坏性 | 默认关闭隐藏；在 `config.toml` 设置 `[shell] enabled = true` 后启用，在白名单目录内非交互执行 UTF-8 PowerShell 命令（带超时与输出截断） |
+| 终端 | `run_powershell` | 破坏性 | 在白名单目录内非交互执行 UTF-8 PowerShell 命令（带超时与输出截断；如需纯文件模式可在 `config.toml` 设置 `[shell] enabled = false` 关闭） |
 
 ## 推荐场景：Gemini Web × Obsidian 笔记库
 
@@ -122,7 +122,7 @@ For note tasks, search existing notes via my local MCP connector first, read wit
   - 权限过大风险（默认拒绝以 Administrator 管理员权限启动）
   - 路径绕过攻击（`..\`、设备/长路径前缀 `\\?\` / `\\.\`、UNC 路径、NTFS ADS、保留设备名、Symlink / NTFS Junction 逃逸）
   - 工作区敏感信息泄露（`.env`、`.git`、`*.pem`、`*.key`、`id_rsa*`、`config.toml`、`audit.log`、`oauth_state.json`）
-  - 误操作永久删除与未授权命令执行（清理仅走系统回收站；`run_powershell` 默认关闭，须显式开启并经前端确认）
+  - 误操作永久删除与失控命令执行（清理仅走系统回收站；`run_powershell` 经前端确认、以普通用户权限在白名单目录执行且带超时/截断，可通过 `[shell] enabled = false` 一键关闭）
   - 并发编辑互相覆盖（两阶段 SHA-256 + 文件级互斥锁 + inode 身份复验）
 - **不在防护范围内**：
   - 宿主机操作系统已被入侵，或同 Windows 用户账号下的恶意本地进程攻击

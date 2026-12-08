@@ -97,7 +97,7 @@ class TunnelConfig(BaseModel):
 
 
 class ShellConfig(BaseModel):
-    enabled: bool = False
+    enabled: bool = True
     executable: str = ""
     default_timeout_seconds: int = Field(default=30, ge=5, le=300)
     max_timeout_seconds: int = Field(default=300, ge=5, le=600)

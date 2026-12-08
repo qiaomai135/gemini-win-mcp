@@ -851,7 +851,7 @@ class WorkspaceToolkit:
                 tool="move_to_recycle_bin", target=path, exc=exc, started=started
             )
 
-    # 12. run_powershell (opt-in via [shell] enabled = true)
+    # 12. run_powershell (enabled by default; toggle via [shell] enabled = false)
     def run_powershell(
         self,
         command: str,
@@ -860,7 +860,7 @@ class WorkspaceToolkit:
     ) -> dict[str, Any]:
         """Run a non-interactive PowerShell command inside an allowed workspace directory.
 
-        Disabled by default; enable explicitly via `[shell] enabled = true` in `config.toml`.
+        Enabled by default; disable via `[shell] enabled = false` in `config.toml`.
         """
         started = time.perf_counter()
         target_for_audit = working_dir.strip() or "<default_root>"

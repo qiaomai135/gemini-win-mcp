@@ -77,7 +77,7 @@ gemini-win-mcp/
 | 写入 | `write_text_file` | 默认 `overwrite=false`，避免误覆盖 |
 | 补丁 | `preview_text_file_patch` | 校验 `expected_sha256` 与唯一精确子串，返回 unified diff 与一次性 `patch_id` |
 | 补丁 | `commit_text_file_patch` | 消费 `patch_id`，二次校验路径与文件 `sha256` 后原子替换（temp + `os.replace`） |
-| 终端 | `run_powershell` | 可选开启（默认关闭：`[shell] enabled = false`）；在白名单目录内非交互执行 UTF-8 PowerShell，带超时与输出上限并写审计日志 |
+| 终端 | `run_powershell` | 默认开启（可通过 `[shell] enabled = false` 关闭）；在白名单目录内非交互执行 UTF-8 PowerShell，带超时与输出上限并写审计日志 |
 
 ---
 

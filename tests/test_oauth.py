@@ -268,7 +268,7 @@ def test_full_pkce_mcp_tools_refresh_and_revoke(tmp_path: Path) -> None:
         )
         assert list_resp.status_code == 200
         tools = list_resp.json()["result"]["tools"]
-        assert len(tools) == 11
+        assert len(tools) == 12
 
         call_resp = client.post(
             "/mcp",

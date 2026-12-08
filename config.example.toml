@@ -73,9 +73,9 @@ domain = "your-dev-domain.ngrok-free.dev"
 ngrok_disable_inspect = true
 
 [shell]
-# Opt-in PowerShell execution tool (`run_powershell`). Disabled by default so
-# conservative workspace setups expose only filesystem tools; set to true to enable.
-enabled = false
+# PowerShell execution tool (`run_powershell`). Enabled by default so new users
+# get full capabilities out of the box; set to false for filesystem-only mode.
+enabled = true
 # Optional explicit shell binary path; leave empty to auto-detect powershell.exe / pwsh.
 executable = ""
 default_timeout_seconds = 30

@@ -254,6 +254,7 @@ def test_fastmcp_registers_all_tools_with_annotations(
         "preview_text_file_patch",
         "commit_text_file_patch",
         "move_to_recycle_bin",
+        "run_powershell",
     }
     assert set(by_name.keys()) == expected_names
     assert by_name["read_text_file"].annotations.read_only_hint is True
@@ -262,22 +263,21 @@ def test_fastmcp_registers_all_tools_with_annotations(
     assert by_name["commit_text_file_patch"].annotations.destructive_hint is True
     assert by_name["move_or_rename"].annotations.destructive_hint is True
     assert by_name["move_to_recycle_bin"].annotations.destructive_hint is True
+    assert by_name["run_powershell"].annotations.destructive_hint is True
 
     # Setting allow_recycle_bin=False hides move_to_recycle_bin completely.
     mcp_no_recycle = FastMCP("test-no-recycle")
     register_tools(mcp_no_recycle, toolkit, allow_recycle_bin=False)
     no_recycle_names = {tool.name for tool in asyncio.run(mcp_no_recycle.list_tools())}
     assert "move_to_recycle_bin" not in no_recycle_names
-    assert len(no_recycle_names) == 10
+    assert len(no_recycle_names) == 11
 
-    # run_powershell is hidden by default and exposed only when enable_shell=True.
-    assert "run_powershell" not in by_name
-    mcp_with_shell = FastMCP("test-with-shell")
-    register_tools(mcp_with_shell, toolkit, enable_shell=True)
-    with_shell = {tool.name: tool for tool in asyncio.run(mcp_with_shell.list_tools())}
-    assert "run_powershell" in with_shell
-    assert with_shell["run_powershell"].annotations.destructive_hint is True
-    assert len(with_shell) == 12
+    # Setting enable_shell=False hides run_powershell completely for filesystem-only setups.
+    mcp_no_shell = FastMCP("test-no-shell")
+    register_tools(mcp_no_shell, toolkit, enable_shell=False)
+    no_shell_names = {tool.name for tool in asyncio.run(mcp_no_shell.list_tools())}
+    assert "run_powershell" not in no_shell_names
+    assert len(no_shell_names) == 11
 
 
 def test_move_or_rename_blocks_directory_containing_protected_path(tmp_path: Path) -> None:
