@@ -1,5 +1,9 @@
 # gemini-win-mcp
 
+[![CI](https://github.com/qiaomai135/gemini-win-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/qiaomai135/gemini-win-mcp/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB.svg)](pyproject.toml)
+
 [English](README.md) | **简体中文**
 
 > 通过 **Streamable HTTP**、**OAuth 2.1 (PKCE)** 和 **按需公网隧道**，让网页版 AI（如 **Gemini Web**）安全直连你的 Windows 本地工作区——无需常驻后台服务，双击开启、关窗即断。
@@ -13,6 +17,9 @@
 3. **防止 AI 改坏长文件**：多轮编辑几千字笔记或代码时，整文件覆盖极易出错或被并发覆盖。
 
 `gemini-win-mcp` 将这三者打包成一个开箱即用、可审计、即开即断的 Windows 工作流。
+
+> **为什么刻意不做 Shell 执行与物理删除？**  
+> 与偏重开发调试、开放终端命令执行的 Coding Agent 桥接工具不同，`gemini-win-mcp` 主动克制权限边界，专注个人 Obsidian 笔记库与文档工作区的安全读写，将风险面压到最低。
 
 ## 架构概览
 

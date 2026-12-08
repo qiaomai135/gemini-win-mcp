@@ -1,5 +1,9 @@
 # gemini-win-mcp
 
+[![CI](https://github.com/qiaomai135/gemini-win-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/qiaomai135/gemini-win-mcp/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB.svg)](pyproject.toml)
+
 **English** | [简体中文](README.zh-CN.md)
 
 > Connect Web AI clients (such as **Gemini Web**) directly to your local Windows workspaces via **Streamable HTTP**, **OAuth 2.1 (PKCE)**, and **on-demand tunneling** — without running an always-on background service.
@@ -14,12 +18,15 @@ Most filesystem MCP servers target local `stdio` clients (Claude Desktop, Cursor
 
 `gemini-win-mcp` packages all three into a single, auditable, on-demand workflow.
 
+> **Why no shell execution or file deletion?**  
+> Unlike full coding-agent bridges, `gemini-win-mcp` intentionally omits arbitrary command execution and file deletion so you can safely connect a Web AI to personal Obsidian vaults and document workspaces with a minimal blast radius.
+
 ## Architecture
 
 ```mermaid
 flowchart LR
     WebAI["Web AI Client\n(e.g. Gemini Web)"] -- "HTTPS + OAuth 2.1 (PKCE S256)" --> Tunnel["On-Demand Tunnel\n(ngrok / Cloudflare / Tailscale)"]
-    Tunnel -- "127.0.0.1:8765/mcp" --> Auth["OAuth 2.1 + Bearer Middleware\n(RFC 9728 / 8414 / 7591)"]
+    Tunnel -- "127.0.0.1:8765/mcp" --> Auth["OAuth 2.1 + Bearer Middleware\n(RFC 9728 / 8414 / 8707 / 7591)"]
     Auth --> Server["gemini-win-mcp\n(Non-Admin Process)"]
     Server --> Guard["Default-Deny PathGuard\n(Allowlist + Denylist + Symlink/Junction Check)"]
     Guard --> FS["Allowed Local Workspaces\n(Obsidian Vault, Projects, etc.)"]
@@ -29,8 +36,8 @@ flowchart LR
 ## Key Features
 
 - **Default-Deny Workspace Allowlist**: Only explicitly configured directories are reachable. `.env`, `.git`, private keys (`*.pem`, `*.key`, `id_rsa*`), `..\` traversal, UNC paths, `\\?\` prefixes, NTFS Alternate Data Streams, reserved Windows device names (`CON`, `NUL`, `COM1`), and symlink/NTFS Junction escapes are blocked.
-- **On-Demand Exposure (Single-Window Toggle)**: No Windows service or startup task. The generated `.bat` launcher uses **Windows Terminal (`wt.exe`) split panes** when available so closing one window severs both the local server and the public tunnel.
-- **Two-Phase SHA-256 Atomic Patching**: `read_text_file_lines` → `preview_text_file_patch` → `commit_text_file_patch` verifies whole-file SHA-256 and file identity `(st_dev, st_ino)` before atomically replacing via `fsync` + `os.replace`, while preserving Windows CRLF line endings automatically.
+- **On-Demand Exposure (Single-Window Toggle)**: No Windows service or startup task. The generated `.bat` launcher uses **Windows Terminal (`wt.exe`) split panes** when available so closing one window severs both the local server and the public tunnel (supports spaces and non-ASCII/Chinese paths).
+- **Two-Phase SHA-256 Atomic Patching**: `read_text_file_lines` → `preview_text_file_patch` → `commit_text_file_patch` holds a per-file lock to verify whole-file SHA-256 and file identity `(st_dev, st_ino)` before atomically replacing via `fsync` + `os.replace`, preventing concurrent clobbering while preserving Windows CRLF line endings automatically.
 - **Self-Contained OAuth 2.1 (PKCE S256)**: Includes RFC 9728 / 8414 / 8707 metadata, rate-limited dynamic client registration, a local consent page with independent Approve/Deny forms (so pressing Enter never accidentally denies), PBKDF2-hashed local password with brute-force lockout and Windows DPAPI storage protection, 24h access tokens, rotating 30d refresh tokens, `/oauth/revoke`, and `revoke-sessions`.
 - **Tunnel Agnostic**: Works out of the box with ngrok's free static dev domain (`--inspect=false` enabled by default), Cloudflare Named Tunnel, Tailscale Funnel, or a custom reverse proxy. See [`docs/TUNNELS.md`](docs/TUNNELS.md).
 - **Redacted JSONL Audit Trail**: Logs every tool call, latency, and security rejection while redacting raw file content, patch diffs, passwords, and tokens.
