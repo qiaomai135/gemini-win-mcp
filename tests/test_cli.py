@@ -329,7 +329,8 @@ def test_cli_init_cloudflared_interactive_and_non_interactive(
             "https://notes.example.com",  # Public HTTPS origin
             "",  # binary path
             "n",  # generate launcher
-            "n",  # disable run_powershell
+            "",  # blank Enter must not bypass the explicit y/n shell prompt
+            "n",  # explicitly disable run_powershell
         ]
     )
     monkeypatch.setattr("builtins.input", lambda _prompt="": next(answers))

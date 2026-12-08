@@ -143,6 +143,17 @@ def _prompt(label: str, default: str = "") -> str:
     return raw if raw else default
 
 
+def _prompt_yes_no(label: str) -> bool:
+    """Require an explicit y/n answer (never accept blank Enter as an implicit choice)."""
+    while True:
+        raw = input(f"{label} (y/n): ").strip().lower()
+        if raw in {"y", "yes"}:
+            return True
+        if raw in {"n", "no"}:
+            return False
+        print("Please enter 'y' or 'n'.")
+
+
 def _normalize_public_url(raw_url: str, domain: str) -> str:
     cleaned = raw_url.strip().rstrip("/")
     if cleaned:
@@ -270,12 +281,11 @@ def cmd_init(args: argparse.Namespace) -> int:
             default_bat = str(Path.home() / "Desktop" / "Start-gemini-win-mcp.bat")
             launcher_out = expand_path(_prompt("Launcher .bat output path", default=default_bat))
 
-        enable_shell_in = _prompt(
+        shell_enabled = _prompt_yes_no(
             "Enable run_powershell tool? Note: PowerShell commands run with your Windows user "
-            "privileges and are NOT restricted by allowed_roots or denied_patterns. (y/n)",
-            default="y",
-        ).lower()
-        shell_enabled = enable_shell_in in {"y", "yes"}
+            "privileges and are NOT restricted by allowed_roots or denied_patterns "
+            "(marked destructiveHint: true; confirmation depends on your Web AI client)"
+        )
 
     try:
         config = AppConfig(

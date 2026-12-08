@@ -19,7 +19,7 @@ Most filesystem MCP servers target local `stdio` clients (Claude Desktop, Cursor
 `gemini-win-mcp` packages all three into a single, auditable, on-demand workflow.
 
 > **Full capabilities out of the box, clear security boundaries**  
-> `gemini-win-mcp` includes all 12 tools (filesystem operations, reversible OS Recycle Bin cleanup via `move_to_recycle_bin`, and non-interactive UTF-8 PowerShell via `run_powershell`). **Important:** `PathGuard` only validates `run_powershell`'s initial `working_dir` — commands executed by PowerShell run with your Windows user privileges and are **not** confined to `allowed_roots` or `denied_patterns`. The `init` wizard prompts you explicitly whether to enable `run_powershell`, and you can toggle `[shell] enabled = false` or `security.allow_recycle_bin = false` in `config.toml` anytime.
+> `gemini-win-mcp` includes all 12 tools (filesystem operations, reversible OS Recycle Bin cleanup via `move_to_recycle_bin`, and non-interactive UTF-8 PowerShell via `run_powershell`). **Important:** `PathGuard` only validates `run_powershell`'s initial `working_dir` — commands executed by PowerShell run with your Windows user privileges and are **not** confined to `allowed_roots` or `denied_patterns` (tagged `destructiveHint: true`; whether a confirmation prompt is shown depends on your Web AI client). The `init` wizard requires an explicit `y`/`n` choice before enabling `run_powershell`, and you can toggle `[shell] enabled = false` or `security.allow_recycle_bin = false` in `config.toml` anytime.
 
 ## Preview
 
@@ -101,7 +101,7 @@ uv run --no-sync gemini-win-mcp doctor
 | Writing | `write_text_file` | Destructive | Atomic UTF-8 write (`overwrite=false` by default) |
 | Patching | `preview_text_file_patch` | Read-only | Verifies SHA-256 & unique substring match; returns diff + one-time `patch_id` |
 | Patching | `commit_text_file_patch` | Destructive | Revalidates path, file identity & SHA-256, then atomically commits patch |
-| Shell | `run_powershell` | Destructive | Runs non-interactive UTF-8 PowerShell inside allowed roots with timeout & output caps (disable via `[shell] enabled = false`) |
+| Shell | `run_powershell` | Destructive | Runs non-interactive UTF-8 PowerShell (initial `working_dir` checked against `allowed_roots`, timeout & output caps, tagged `destructiveHint: true`; disable via `[shell] enabled = false`) |
 
 ## Recommended Preset: Gemini Web × Obsidian Vault
 

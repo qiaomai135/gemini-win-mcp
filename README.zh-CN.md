@@ -19,7 +19,7 @@
 `gemini-win-mcp` 将这三者打包成一个开箱即用、可审计、即开即断的 Windows 工作流。
 
 > **开箱即用满血能力，安全边界透明可选**  
-> `gemini-win-mcp` 提供完整 12 个工具（受控文件读写、可撤销系统回收站清理 `move_to_recycle_bin`、非交互 UTF-8 PowerShell `run_powershell`）。**重要说明**：`PathGuard` 仅校验 `run_powershell` 的初始工作目录（`working_dir`），PowerShell 进程以你当前普通 Windows 用户权限运行，**不受 `allowed_roots` 白名单与黑名单约束**。`init` 向导会明确提示并由你决定是否启用，也可随时在 `config.toml` 中设置 `[shell] enabled = false` 或 `security.allow_recycle_bin = false` 关闭。
+> `gemini-win-mcp` 提供完整 12 个工具（受控文件读写、可撤销系统回收站清理 `move_to_recycle_bin`、非交互 UTF-8 PowerShell `run_powershell`）。**重要说明**：`PathGuard` 仅校验 `run_powershell` 的初始工作目录（`working_dir`），PowerShell 进程以你当前普通 Windows 用户权限运行，**不受 `allowed_roots` 白名单与黑名单约束**（已标记 `destructiveHint: true`，是否弹窗确认取决于所用 Web AI 客户端）。`init` 向导会要求你显式输入 `y`/`n` 决定是否启用，也可随时在 `config.toml` 中设置 `[shell] enabled = false` 或 `security.allow_recycle_bin = false` 关闭。
 
 ## 效果预览
 
@@ -104,7 +104,7 @@ uv run --no-sync gemini-win-mcp doctor
 | 写入 | `write_text_file` | 破坏性 | 原子写入 UTF-8 文件（默认 `overwrite=false` 防误覆盖） |
 | 补丁 | `preview_text_file_patch` | 只读 | 校验 SHA-256 与唯一精确子串匹配，返回 unified diff 与一次性 `patch_id` |
 | 补丁 | `commit_text_file_patch` | 破坏性 | 加文件锁二次校验路径、文件身份与 SHA-256 后原子落盘 |
-| 终端 | `run_powershell` | 破坏性 | 在白名单目录内非交互执行 UTF-8 PowerShell 命令（带超时与输出截断；如需纯文件模式可在 `config.toml` 设置 `[shell] enabled = false` 关闭） |
+| 终端 | `run_powershell` | 破坏性 | 非交互执行 UTF-8 PowerShell 命令（初始 `working_dir` 校验白名单，带超时与输出截断，标记 `destructiveHint: true`；如需纯文件模式可在 `config.toml` 设置 `[shell] enabled = false` 关闭） |
 
 ## 推荐场景：Gemini Web × Obsidian 笔记库
 
