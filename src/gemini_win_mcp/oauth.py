@@ -16,7 +16,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlencode, urlparse
+from urllib.parse import unquote_plus, urlencode, urlparse
 
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
@@ -33,8 +33,16 @@ _MAX_FAILED_PASSWORDS = 5
 _LOCKOUT_SECONDS = 60
 
 _DEFAULT_MAX_REGISTERED_CLIENTS = 50
-_MAX_REDIRECT_URIS_PER_CLIENT = 5
+_MAX_REDIRECT_URIS_PER_CLIENT = 20
 _MAX_REDIRECT_URI_LENGTH = 512
+_ALLOWED_TOKEN_AUTH_METHODS = frozenset({"none", "client_secret_post", "client_secret_basic"})
+_GOOGLE_OAUTH_RELAY_HOSTS = frozenset(
+    {
+        "oauth-redirect.googleusercontent.com",
+        "oauth-redirect-sandbox.googleusercontent.com",
+        "oauth-redirect-test.googleusercontent.com",
+    }
+)
 _DEFAULT_DCR_RATE_LIMIT_MAX = 10
 _DEFAULT_DCR_RATE_LIMIT_WINDOW_SECONDS = 60.0
 _CRYPTPROTECT_UI_FORBIDDEN = 0x1
@@ -503,8 +511,13 @@ class OAuthManager:
                 "registration_endpoint": f"{self.public_url}/oauth/register",
                 "revocation_endpoint": f"{self.public_url}/oauth/revoke",
                 "response_types_supported": ["code"],
+                "response_modes_supported": ["query"],
                 "grant_types_supported": ["authorization_code", "refresh_token"],
-                "token_endpoint_auth_methods_supported": ["none"],
+                "token_endpoint_auth_methods_supported": [
+                    "client_secret_basic",
+                    "client_secret_post",
+                    "none",
+                ],
                 "code_challenge_methods_supported": ["S256"],
                 "scopes_supported": ["mcp:tools"],
             }
@@ -556,6 +569,14 @@ class OAuthManager:
             or len(redirect_uris) > _MAX_REDIRECT_URIS_PER_CLIENT
             or not all(isinstance(u, str) and _is_valid_redirect_uri(u) for u in redirect_uris)
         ):
+            self.audit.record(
+                "oauth_register",
+                "rejected",
+                details={
+                    "reason": "invalid_redirect_uri",
+                    "redirect_uri_count": len(redirect_uris) if isinstance(redirect_uris, list) else 0,
+                },
+            )
             return JSONResponse(
                 {
                     "error": "invalid_redirect_uri",
@@ -567,18 +588,45 @@ class OAuthManager:
                 status_code=400,
             )
 
+        raw_auth_method = body.get("token_endpoint_auth_method")
+        auth_method = str(raw_auth_method).strip() if raw_auth_method else "none"
+        if auth_method not in _ALLOWED_TOKEN_AUTH_METHODS:
+            self.audit.record(
+                "oauth_register",
+                "rejected",
+                details={"reason": "unsupported_auth_method", "auth_method": auth_method},
+            )
+            return JSONResponse(
+                {
+                    "error": "invalid_client_metadata",
+                    "error_description": (
+                        "Unsupported token_endpoint_auth_method; expected one of "
+                        "none, client_secret_post, client_secret_basic."
+                    ),
+                },
+                status_code=400,
+            )
+
         client_name = str(body.get("client_name") or "MCP Web Client")[:120]
         client_id = f"mcp_{secrets.token_urlsafe(18)}"
         now_epoch = int(time.time())
-        record = {
+        stored_record: dict[str, Any] = {
             "client_id": client_id,
             "client_name": client_name,
             "redirect_uris": redirect_uris,
-            "token_endpoint_auth_method": "none",
+            "token_endpoint_auth_method": auth_method,
             "grant_types": ["authorization_code", "refresh_token"],
             "response_types": ["code"],
             "client_id_issued_at": now_epoch,
         }
+        response_record = dict(stored_record)
+        if auth_method != "none":
+            client_secret = secrets.token_urlsafe(24)
+            stored_record["client_secret_hash"] = _hash_token(client_secret)
+            stored_record["client_secret_expires_at"] = 0
+            response_record["client_secret"] = client_secret
+            response_record["client_secret_expires_at"] = 0
+
         with self._lock:
             cutoff = now_mono - self.dcr_rate_limit_window_seconds
             self._dcr_timestamps = [ts for ts in self._dcr_timestamps if ts >= cutoff]
@@ -587,16 +635,20 @@ class OAuthManager:
             if len(self._state["clients"]) >= self.max_registered_clients:
                 return JSONResponse({"error": "too_many_clients"}, status_code=429)
             self._dcr_timestamps.append(now_mono)
-            self._state["clients"][client_id] = record
+            self._state["clients"][client_id] = stored_record
             self._save_state_locked()
 
         self.audit.record(
             "oauth_register",
             "ok",
             target=client_id,
-            details={"client_name": client_name, "redirect_uris": redirect_uris},
+            details={
+                "client_name": client_name,
+                "auth_method": auth_method,
+                "redirect_uris": redirect_uris,
+            },
         )
-        return JSONResponse(record, status_code=201)
+        return JSONResponse(response_record, status_code=201)
 
     def _render_consent_html(
         self,
@@ -689,7 +741,18 @@ class OAuthManager:
 
         if response_type != "code":
             return self._error_redirect(redirect_uri, "unsupported_response_type", state)
-        if code_challenge_method != "S256" or len(code_challenge) < 43:
+
+        client_auth_method = str(client.get("token_endpoint_auth_method") or "none")
+        require_pkce = client_auth_method == "none"
+        if (code_challenge or require_pkce) and (
+            code_challenge_method != "S256" or len(code_challenge) < 43
+        ):
+            self.audit.record(
+                "oauth_authorize",
+                "rejected",
+                target=client_id,
+                details={"reason": "pkce_required_or_invalid"},
+            )
             return self._error_redirect(
                 redirect_uri, "invalid_request", state, "PKCE S256 code_challenge is required."
             )
@@ -813,21 +876,58 @@ class OAuthManager:
         if pending.state:
             query["state"] = pending.state
         separator = "&" if "?" in pending.redirect_uri else "?"
-        return RedirectResponse(f"{pending.redirect_uri}{separator}{urlencode(query)}", status_code=302)
+        return self._redirect_to_client(f"{pending.redirect_uri}{separator}{urlencode(query)}")
 
     async def token_endpoint(self, request: Request) -> JSONResponse:
-        form = await request.form()
-        grant_type = str(form.get("grant_type") or "")
-        client_id = str(form.get("client_id") or "")
+        content_type = request.headers.get("content-type", "").lower()
+        if "application/json" in content_type:
+            try:
+                parsed_body = await request.json()
+                form_data: dict[str, Any] = parsed_body if isinstance(parsed_body, dict) else {}
+            except (ValueError, json.JSONDecodeError):
+                return JSONResponse({"error": "invalid_request"}, status_code=400)
+        else:
+            raw_form = await request.form()
+            form_data = {str(k): str(v) for k, v in raw_form.items()}
+
+        grant_type = str(form_data.get("grant_type") or "")
+        client_id = str(form_data.get("client_id") or "")
+        client_secret = str(form_data.get("client_secret") or "")
+
+        auth_header = request.headers.get("authorization", "")
+        if auth_header.lower().startswith("basic "):
+            try:
+                decoded = base64.b64decode(auth_header[6:].strip()).decode("utf-8")
+                raw_cid, raw_csec = decoded.split(":", 1)
+                client_id = unquote_plus(raw_cid)
+                client_secret = unquote_plus(raw_csec)
+            except (ValueError, UnicodeDecodeError):
+                return JSONResponse({"error": "invalid_client"}, status_code=401)
+
+        if client_id:
+            with self._lock:
+                client = self._state["clients"].get(client_id)
+            if client is not None and client.get("token_endpoint_auth_method", "none") != "none":
+                expected_hash = str(client.get("client_secret_hash") or "")
+                if not expected_hash or not client_secret or not hmac.compare_digest(
+                    _hash_token(client_secret), expected_hash
+                ):
+                    self.audit.record(
+                        "oauth_token",
+                        "rejected",
+                        target=client_id,
+                        details={"reason": "invalid_client_secret"},
+                    )
+                    return JSONResponse({"error": "invalid_client"}, status_code=401)
 
         now_mono = time.monotonic()
         now_epoch = int(time.time())
 
         if grant_type == "authorization_code":
-            code = str(form.get("code") or "")
-            redirect_uri = str(form.get("redirect_uri") or "")
-            code_verifier = str(form.get("code_verifier") or "")
-            resource = str(form.get("resource") or "")
+            code = str(form_data.get("code") or "")
+            redirect_uri = str(form_data.get("redirect_uri") or "")
+            code_verifier = str(form_data.get("code_verifier") or "")
+            resource = str(form_data.get("resource") or "")
 
             if not self._is_allowed_resource(resource):
                 self.audit.record(
@@ -854,11 +954,17 @@ class OAuthManager:
                 )
                 return JSONResponse({"error": "invalid_grant"}, status_code=400)
 
-            if not code_verifier or not hmac.compare_digest(
-                compute_s256_challenge(code_verifier), record.code_challenge
+            if record.code_challenge and (
+                not code_verifier
+                or not hmac.compare_digest(
+                    compute_s256_challenge(code_verifier), record.code_challenge
+                )
             ):
                 self.audit.record(
-                    "oauth_token", "rejected", target=client_id, details={"reason": "pkce_mismatch"}
+                    "oauth_token",
+                    "rejected",
+                    target=client_id,
+                    details={"reason": "pkce_mismatch"},
                 )
                 return JSONResponse({"error": "invalid_grant"}, status_code=400)
 
@@ -896,7 +1002,7 @@ class OAuthManager:
             )
 
         if grant_type == "refresh_token":
-            provided_refresh = str(form.get("refresh_token") or "")
+            provided_refresh = str(form_data.get("refresh_token") or "")
             if not client_id:
                 self.audit.record(
                     "oauth_token",
@@ -992,19 +1098,38 @@ class OAuthManager:
         return JSONResponse({"revoked": True}, status_code=200)
 
     @staticmethod
+    def _redirect_to_client(location: str) -> Response:
+        parsed = urlparse(location)
+        if parsed.scheme == "https" and parsed.hostname in _GOOGLE_OAUTH_RELAY_HOSTS:
+            # Google's OAuth relay performs a second cross-origin redirect; meta-refresh
+            # navigation avoids browser form-action blocking on that second hop.
+            escaped = html.escape(location, quote=True)
+            body = (
+                "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\">"
+                f"<meta http-equiv=\"refresh\" content=\"0;url={escaped}\">"
+                "<title>Completing authorization</title></head>"
+                "<body><p>Returning to client to finish authorization...</p>"
+                f"<p><a href=\"{escaped}\">Click here if not redirected automatically</a></p>"
+                "</body></html>"
+            )
+            return HTMLResponse(body, status_code=200, headers={"Cache-Control": "no-store"})
+        return RedirectResponse(location, status_code=302, headers={"Cache-Control": "no-store"})
+
+    @classmethod
     def _error_redirect(
+        cls,
         redirect_uri: str,
         error: str,
         state: str,
         description: str = "",
-    ) -> RedirectResponse:
+    ) -> Response:
         params: dict[str, str] = {"error": error}
         if description:
             params["error_description"] = description
         if state:
             params["state"] = state
         separator = "&" if "?" in redirect_uri else "?"
-        return RedirectResponse(f"{redirect_uri}{separator}{urlencode(params)}", status_code=302)
+        return cls._redirect_to_client(f"{redirect_uri}{separator}{urlencode(params)}")
 
     def routes(self) -> list[Route]:
         mcp_suffix = self.mcp_path.lstrip("/")
@@ -1021,6 +1146,16 @@ class OAuthManager:
             ),
             Route(
                 "/.well-known/oauth-authorization-server",
+                self.authorization_server_metadata,
+                methods=["GET"],
+            ),
+            Route(
+                f"/.well-known/oauth-authorization-server/{mcp_suffix}",
+                self.authorization_server_metadata,
+                methods=["GET"],
+            ),
+            Route(
+                "/.well-known/openid-configuration",
                 self.authorization_server_metadata,
                 methods=["GET"],
             ),

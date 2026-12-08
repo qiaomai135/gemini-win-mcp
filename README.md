@@ -120,6 +120,7 @@ For note tasks, search existing notes via my local MCP connector first, read wit
 ## Practical Tips & Troubleshooting
 
 - **First-time ngrok blue screen**: Click **Visit Site** once on the ngrok free-tier interstitial to reach the local OAuth consent screen.
+- **Authorize in a regular browser tab (not a desktop PWA window)**: If you click **Connect** from an installed Gemini desktop PWA window and Windows opens the OAuth page in a different browser, the callback loses the original session (`Account linking is required`). Complete the connection inside the same browser window.
 - **Token lifetimes**: Access tokens last 24 hours and refresh tokens rotate with a 30-day lifetime (configurable in `[oauth]`). If a session expires, simply re-authorize once.
 - **Web client confirmation dialogs**: Some Web AI frontends may stall if multiple `destructiveHint: true` calls (`write_text_file` / `commit_text_file_patch`) are queued concurrently in a single turn. Prefer applying multi-file edits sequentially when using manual approval prompts.
 

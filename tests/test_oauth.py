@@ -398,12 +398,12 @@ def test_dcr_rate_limit_max_clients_and_redirect_uri_cap(tmp_path: Path) -> None
     runtime.oauth.max_registered_clients = 4
 
     with TestClient(app) as client:
-        # Exceeding redirect_uris per-client limit is rejected with 400.
+        # Exceeding redirect_uris per-client limit (>20) is rejected with 400.
         too_many_uris = client.post(
             "/oauth/register",
             json={
                 "client_name": "TooManyURIs",
-                "redirect_uris": [f"https://c{i}.example.com/cb" for i in range(6)],
+                "redirect_uris": [f"https://c{i}.example.com/cb" for i in range(21)],
             },
         )
         assert too_many_uris.status_code == 400
@@ -620,3 +620,115 @@ def test_revoke_all_sessions_and_options_preflight(tmp_path: Path) -> None:
             },
         )
         assert ref_blocked.status_code == 400
+
+
+def test_gemini_web_dcr_six_redirect_uris_client_secret_and_relay_redirect(tmp_path: Path) -> None:
+    cfg = _make_config(tmp_path)
+    app, runtime = build_app(cfg, enforce_non_admin=False)
+    password = runtime.oauth.get_authorization_password()
+
+    google_redirects = [
+        "https://oauth-redirect-sandbox.googleusercontent.com/r/user_bound_custom-mcp-demo",
+        "https://oauth-redirect-test.googleusercontent.com/r/user_bound_custom-mcp-demo",
+        "https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-demo",
+        "https://oauth-redirect-sandbox.googleusercontent.com/a/user_bound_custom-mcp-demo",
+        "https://oauth-redirect-test.googleusercontent.com/a/user_bound_custom-mcp-demo",
+        "https://oauth-redirect.googleusercontent.com/a/user_bound_custom-mcp-demo",
+    ]
+
+    with TestClient(app) as client:
+        # Discovery aliases work and advertise confidential + public auth methods.
+        asm = client.get("/.well-known/oauth-authorization-server/mcp")
+        assert asm.status_code == 200
+        assert "client_secret_post" in asm.json()["token_endpoint_auth_methods_supported"]
+        assert "client_secret_basic" in asm.json()["token_endpoint_auth_methods_supported"]
+        assert client.get("/.well-known/openid-configuration").status_code == 200
+
+        # Gemini Web sends 6 redirect URIs and requests client_secret_post.
+        reg = client.post(
+            "/oauth/register",
+            json={
+                "client_name": "Google",
+                "redirect_uris": google_redirects,
+                "token_endpoint_auth_method": "client_secret_post",
+            },
+        )
+        assert reg.status_code == 201
+        reg_json = reg.json()
+        client_id = reg_json["client_id"]
+        client_secret = reg_json["client_secret"]
+        assert reg_json["token_endpoint_auth_method"] == "client_secret_post"
+        assert reg_json["client_secret_expires_at"] == 0
+        # Secret must be hashed at rest, never stored in plaintext in oauth_state.json.
+        assert client_secret not in runtime.oauth.state_file.read_text(encoding="utf-8")
+
+        verifier = secrets.token_urlsafe(48)
+        challenge = compute_s256_challenge(verifier)
+        chosen_redirect = google_redirects[2]
+
+        consent = client.get(
+            "/oauth/authorize",
+            params={
+                "response_type": "code",
+                "client_id": client_id,
+                "redirect_uri": chosen_redirect,
+                "code_challenge": challenge,
+                "code_challenge_method": "S256",
+                "state": "gstate-1",
+            },
+        )
+        assert consent.status_code == 200
+        req_id = _extract_hidden_field(consent.text, "request_id")
+        csrf = _extract_hidden_field(consent.text, "csrf_token")
+
+        approved = client.post(
+            "/oauth/authorize",
+            data={
+                "request_id": req_id,
+                "csrf_token": csrf,
+                "decision": "approve",
+                "password": password,
+            },
+            follow_redirects=False,
+        )
+        # Google relay redirect uses meta-refresh HTML 200 to survive cross-origin second hop.
+        assert approved.status_code == 200
+        assert "http-equiv=\"refresh\"" in approved.text
+        m_url = re.search(r'url=([^"]+)"', approved.text)
+        assert m_url is not None
+        import html as _html
+
+        target_url = _html.unescape(m_url.group(1))
+        qs = parse_qs(urlparse(target_url).query)
+        assert qs["state"] == ["gstate-1"]
+        code = qs["code"][0]
+
+        # Wrong client_secret is rejected with 401 invalid_client.
+        bad_sec = client.post(
+            "/oauth/token",
+            data={
+                "grant_type": "authorization_code",
+                "client_id": client_id,
+                "client_secret": "wrong-secret",
+                "redirect_uri": chosen_redirect,
+                "code": code,
+                "code_verifier": verifier,
+            },
+        )
+        assert bad_sec.status_code == 401
+        assert bad_sec.json()["error"] == "invalid_client"
+
+        # Valid Basic Auth header also works for token exchange.
+        basic = base64.b64encode(f"{client_id}:{client_secret}".encode()).decode("ascii")
+        ok_tok = client.post(
+            "/oauth/token",
+            headers={"Authorization": f"Basic {basic}"},
+            data={
+                "grant_type": "authorization_code",
+                "redirect_uri": chosen_redirect,
+                "code": code,
+                "code_verifier": verifier,
+            },
+        )
+        assert ok_tok.status_code == 200
+        assert "access_token" in ok_tok.json()

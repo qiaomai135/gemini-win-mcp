@@ -123,6 +123,7 @@ For note tasks, search existing notes via my local MCP connector first, read wit
 ## 实用提示与排查
 
 - **首次打开 ngrok 的蓝色警告页**：使用 ngrok 免费版首次跳转授权时，点击一次 **Visit Site** 即可进入本地授权页面。
+- **请在普通浏览器标签页内完成首次授权（不要用桌面 PWA 窗口）**：如果在已安装的 Gemini 桌面 PWA 窗口中点连接，Windows 可能会把外部授权页甩给默认浏览器打开，导致回调跨浏览器丢失发起会话（报错 `Account linking is required`）。在同一浏览器窗口内重新点 Next 即可顺利完成。
 - **令牌有效期**：访问令牌默认 24 小时、刷新令牌轮换 30 天（可在 `[oauth]` 调整）；过期后重新授权一次即可。
 - **网页端连续确认弹窗**：部分 Web AI 前端在同一轮同时触发多个 `destructiveHint: true` 工具调用（如并发多次 `write_text_file` / `commit_text_file_patch`）时可能卡住审批弹框，建议多文件修改时串行提交。
 
