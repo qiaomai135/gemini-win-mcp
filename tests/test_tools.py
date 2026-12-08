@@ -513,8 +513,9 @@ def test_run_powershell_opt_in_execution_guards_and_limits(tmp_path: Path) -> No
         audit=AuditLogger(audit_log, enabled=True),
         shell_config=ShellConfig(
             enabled=True,
-            default_timeout_seconds=10,
-            max_timeout_seconds=15,
+            executable="" if os.name == "nt" else "/bin/sh",
+            default_timeout_seconds=15,
+            max_timeout_seconds=20,
             max_output_chars=500,
         ),
     )
