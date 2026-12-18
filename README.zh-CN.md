@@ -5,6 +5,8 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB.svg)](pyproject.toml)
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-qiaomai135-gemini-win-mcp-4cd253e4/badge.svg)](https://www.tensorblock.co/mcp/servers/github-qiaomai135-gemini-win-mcp-4cd253e4)
+
 [English](README.md) | **简体中文**
 
 > 通过 **Streamable HTTP**、**OAuth 2.1 (PKCE)** 和 **按需公网隧道**，让网页版 AI（如 **Gemini Web**）安全直连你的 Windows 本地工作区——无需常驻后台服务，双击开启、关窗即断。
