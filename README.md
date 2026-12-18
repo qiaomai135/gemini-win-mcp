@@ -5,6 +5,8 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB.svg)](pyproject.toml)
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-qiaomai135-gemini-win-mcp-4cd253e4/badge.svg)](https://www.tensorblock.co/mcp/servers/github-qiaomai135-gemini-win-mcp-4cd253e4)
+
 **English** | [简体中文](README.zh-CN.md)
 
 > Connect Web AI clients (such as **Gemini Web**) directly to your local Windows workspaces via **Streamable HTTP**, **OAuth 2.1 (PKCE)**, and **on-demand tunneling** — without running an always-on background service.
